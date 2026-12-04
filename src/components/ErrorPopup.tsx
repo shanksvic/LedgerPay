@@ -25,6 +25,28 @@ export function ErrorPopup({
 
   if (!open || !message) return null;
 
+  const sanitizeForDisplay = (raw: string): string => {
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    if (
+      !trimmed ||
+      trimmed.startsWith('{') ||
+      trimmed.startsWith('[') ||
+      trimmed.startsWith('<') ||
+      lower.includes('{"error"') ||
+      lower.includes('got status:') ||
+      lower.includes('syntaxerror') ||
+      lower.includes('typeerror') ||
+      lower.includes('unexpected token') ||
+      lower.includes('websocket')
+    ) {
+      return 'Something went wrong while processing your request. Please try again.';
+    }
+    return trimmed;
+  };
+
+  const displayMessage = sanitizeForDisplay(message);
+
   return (
     <div
       className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -63,14 +85,14 @@ export function ErrorPopup({
         </div>
 
         <div className="p-5 sm:p-6">
-          <p className="text-sm text-slate-700 leading-relaxed break-words">{message}</p>
+          <p className="text-sm text-slate-700 leading-relaxed break-words">{displayMessage}</p>
         </div>
 
         <div className="px-5 py-4 sm:px-6 bg-slate-50 border-t border-slate-100 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-md transition-colors cursor-pointer"
+            className="px-5 py-2 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors cursor-pointer"
           >
             Dismiss
           </button>

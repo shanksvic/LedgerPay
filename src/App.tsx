@@ -83,13 +83,45 @@ function WorkspaceShell() {
 
   useEffect(() => {
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
-      const msg =
-        event.reason instanceof Error
-          ? event.reason.message
-          : typeof event.reason === 'string'
-            ? event.reason
-            : 'An unexpected error occurred.';
-      setErrorPopup({ title: 'Unexpected Error', message: msg });
+      const reason = event.reason;
+
+      // Ignore DOM Events (e.g., WebSocket error/close events) and aborted fetches
+      if (typeof Event !== 'undefined' && reason instanceof Event) {
+        event.preventDefault();
+        return;
+      }
+      if (reason instanceof Error && reason.name === 'AbortError') {
+        event.preventDefault();
+        return;
+      }
+
+      const rawMsg =
+        reason instanceof Error
+          ? reason.message
+          : typeof reason === 'string'
+            ? reason
+            : '';
+      const lower = rawMsg.toLowerCase();
+
+      // Ignore benign dev-server / browser extension WebSocket & HMR noise
+      if (
+        !rawMsg ||
+        lower.includes('websocket') ||
+        lower.includes('web socket') ||
+        lower.includes('vite') ||
+        lower.includes('hmr') ||
+        lower.includes('ws://') ||
+        lower.includes('wss://') ||
+        lower.includes('resizeobserver')
+      ) {
+        event.preventDefault();
+        return;
+      }
+
+      setErrorPopup({
+        title: 'Unexpected Error',
+        message: rawMsg,
+      });
     };
     window.addEventListener('unhandledrejection', onUnhandledRejection);
     return () => window.removeEventListener('unhandledrejection', onUnhandledRejection);
@@ -248,7 +280,7 @@ function WorkspaceShell() {
       {/* Desktop Fixed Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 bg-white border-r border-slate-200">
         <div className="h-14 px-5 border-b border-slate-200 flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <div className="h-7 w-7 rounded-md bg-[#171726] text-white flex items-center justify-center shrink-0">
             <Receipt className="h-4 w-4" aria-hidden="true" />
           </div>
           <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
@@ -389,7 +421,7 @@ function WorkspaceShell() {
               <button
                 type="button"
                 onClick={() => openNewInvoice(null)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>New Invoice</span>

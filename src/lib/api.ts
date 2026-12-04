@@ -7,6 +7,43 @@ import type {
   NeonProgressEvent,
 } from '../types/invoice.ts';
 
+function formatFriendlyApiError(raw: unknown, status?: number): string {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  const lower = text.toLowerCase();
+
+  if (
+    status === 401 ||
+    lower.includes('unauthorized') ||
+    lower.includes('missing token') ||
+    lower.includes('invalid token')
+  ) {
+    return 'Your session has expired. Please sign out and sign back in to continue.';
+  }
+  if (lower.includes('api_key') || lower.includes('api key') || lower.includes('permission_denied')) {
+    return 'Neon could not authenticate with the Gemini API. Please check your Gemini API key in Settings > Secrets.';
+  }
+  if (status === 429 || lower.includes('quota') || lower.includes('resource_exhausted')) {
+    return 'Too many requests right now. Please wait a moment and try again.';
+  }
+  if (
+    !text ||
+    text.startsWith('{') ||
+    text.startsWith('<') ||
+    lower.includes('syntaxerror') ||
+    lower.includes('typeerror') ||
+    lower.includes('got status:') ||
+    lower.includes('unexpected token') ||
+    lower.includes('<!doctype')
+  ) {
+    if (status && status >= 500) {
+      return 'The server encountered a temporary error. Please try again in a moment.';
+    }
+    return 'Unable to complete this request right now. Please try again.';
+  }
+
+  return text;
+}
+
 async function apiFetch<T>(
   url: string,
   options: RequestInit = {},
@@ -20,14 +57,19 @@ async function apiFetch<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error('Could not reach the server. Please check your connection and try again.');
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new Error(formatFriendlyApiError(data.error, res.status));
   }
   return data as T;
 }
@@ -158,25 +200,78 @@ export async function askNeonInvoiceStream(
   messages: Array<{ role: 'user' | 'assistant'; text: string }>,
   onProgress: (progress: NeonProgressEvent) => void,
 ): Promise<NeonInvoiceResponse> {
-  const res = await fetch('/api/ai/neon-invoice/stream', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages }),
-  });
+  let res: Response;
+  try {
+    res = await fetch('/api/ai/neon-invoice/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ messages }),
+    });
+  } catch {
+    throw new Error('Could not connect to Neon. Please check your connection and try again.');
+  }
 
   const contentType = res.headers.get('content-type') || '';
-  if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
+  if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new Error(formatFriendlyApiError(data.error, res.status));
+  }
+
+  if (contentType.includes('application/json')) {
+    const data = (await res.json()) as NeonInvoiceResponse;
+    onProgress({ percentComplete: 100, percentLeft: 0, label: 'Invoice ready' });
+    return data;
+  }
+
+  if (!contentType.includes('text/event-stream') || !res.body) {
+    throw new Error('Neon could not start a live response stream. Please try again.');
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let finalResult: NeonInvoiceResponse | null = null;
+
+  const handleSseLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const jsonStr = line.slice(5).trim();
+    if (!jsonStr) return;
+
+    let event: {
+      type?: string;
+      percentComplete?: number;
+      percentLeft?: number;
+      label?: string;
+      result?: NeonInvoiceResponse;
+      error?: string;
+    };
+    try {
+      event = JSON.parse(jsonStr);
+    } catch {
+      return;
+    }
+
+    if (event.type === 'progress') {
+      onProgress({
+        percentComplete: Math.max(0, Math.min(99, Number(event.percentComplete) || 0)),
+        percentLeft: Math.max(1, Math.min(100, Number(event.percentLeft) || 100)),
+        label: event.label || 'Drafting invoice...',
+      });
+    } else if (event.type === 'error') {
+      throw new Error(formatFriendlyApiError(event.error));
+    } else if (event.type === 'done' && event.result) {
+      onProgress({
+        percentComplete: 100,
+        percentLeft: 0,
+        label: 'Invoice ready',
+      });
+      finalResult = event.result;
+    }
+  };
 
   while (true) {
     const { value, done } = await reader.read();
@@ -187,46 +282,18 @@ export async function askNeonInvoiceStream(
     buffer = lines.pop() ?? '';
 
     for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line.startsWith('data:')) continue;
-      const jsonStr = line.slice(5).trim();
-      if (!jsonStr) continue;
+      handleSseLine(rawLine);
+    }
+  }
 
-      let event: {
-        type?: string;
-        percentComplete?: number;
-        percentLeft?: number;
-        label?: string;
-        result?: NeonInvoiceResponse;
-        error?: string;
-      };
-      try {
-        event = JSON.parse(jsonStr);
-      } catch {
-        continue;
-      }
-
-      if (event.type === 'progress') {
-        onProgress({
-          percentComplete: Math.max(0, Math.min(99, Number(event.percentComplete) || 0)),
-          percentLeft: Math.max(1, Math.min(100, Number(event.percentLeft) || 100)),
-          label: event.label || 'Drafting invoice...',
-        });
-      } else if (event.type === 'error') {
-        throw new Error(event.error || 'Neon could not generate an invoice right now.');
-      } else if (event.type === 'done' && event.result) {
-        onProgress({
-          percentComplete: 100,
-          percentLeft: 0,
-          label: 'Invoice ready',
-        });
-        finalResult = event.result;
-      }
+  if (buffer.trim()) {
+    for (const trailing of buffer.split('\n')) {
+      handleSseLine(trailing);
     }
   }
 
   if (!finalResult) {
-    throw new Error('Neon connection ended before completing the invoice.');
+    throw new Error('Neon stopped responding before finishing the invoice. Please try again.');
   }
 
   return finalResult;

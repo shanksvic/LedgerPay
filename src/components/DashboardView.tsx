@@ -141,7 +141,7 @@ export function DashboardView({
       <div className="grid grid-cols-1 md:grid-cols-3 bg-white border border-slate-200 rounded-lg divide-y md:divide-y-0 md:divide-x divide-slate-200">
         <div className="p-5">
           <p className="text-xs font-medium text-slate-500">Collected Revenue</p>
-          <p className="mt-2 text-xl font-bold font-mono tabular-nums text-emerald-700 truncate">
+          <p className="mt-2 text-xl font-bold font-mono tabular-nums text-[#171726] truncate">
             {summary.collectedText}
           </p>
         </div>
@@ -192,7 +192,7 @@ export function DashboardView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search invoice # or client..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
             />
           </div>
         </div>
@@ -225,7 +225,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 <span>Create First Invoice</span>
@@ -256,7 +256,7 @@ export function DashboardView({
                         <button
                           type="button"
                           onClick={() => onOpenPublicLink(inv.publicId)}
-                          className="hover:text-emerald-700 hover:underline cursor-pointer"
+                          className="hover:text-[#171726] hover:underline cursor-pointer"
                         >
                           {inv.invoiceNumber}
                         </button>
@@ -338,7 +338,7 @@ export function DashboardView({
                                   }
                                   disabled={isBusy}
                                   onClick={() => handleFinalize(inv)}
-                                  className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-colors disabled:opacity-50 cursor-pointer"
+                                  className="p-1.5 text-[#171726] hover:text-[#25243d] hover:bg-slate-100 rounded-full transition-colors disabled:opacity-50 cursor-pointer"
                                 >
                                   <RefreshCw
                                     className={`h-4 w-4 ${isBusy ? 'animate-spin' : ''}`}

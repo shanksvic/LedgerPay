@@ -575,9 +575,10 @@ async function startServer() {
       if (error instanceof NeonAiError) {
         return res.status(error.status).json({ error: error.message });
       }
-      const msg = error instanceof Error ? error.message : 'Neon failed to process the prompt.';
       console.error('Error in POST /api/ai/neon-invoice:', error);
-      res.status(500).json({ error: msg });
+      res
+        .status(500)
+        .json({ error: 'Neon could not process your invoice right now. Please try again.' });
     }
   });
 
@@ -603,7 +604,11 @@ async function startServer() {
 
       const sendEvent = (payload: Record<string, unknown>) => {
         if (closed || res.writableEnded) return;
-        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+        try {
+          res.write(`data: ${JSON.stringify(payload)}\n\n`);
+        } catch {
+          closed = true;
+        }
       };
 
       try {
@@ -644,7 +649,9 @@ async function startServer() {
         if (!res.writableEnded) res.end();
       } catch (error) {
         const msg =
-          error instanceof Error ? error.message : 'Neon failed to process the prompt.';
+          error instanceof NeonAiError
+            ? error.message
+            : 'Neon could not process your invoice right now. Please try again.';
         console.error('Error in POST /api/ai/neon-invoice/stream:', error);
         sendEvent({ type: 'error', error: msg });
         if (!res.writableEnded) res.end();
@@ -839,9 +846,14 @@ async function startServer() {
   // Vite dev middleware or static dist serving
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    process.env.DISABLE_HMR = 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

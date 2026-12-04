@@ -93,7 +93,8 @@ export function NeonChatView({
       text: trimmed,
     };
 
-    const nextHistory = [...messages, userMsg];
+    const previousMessages = messages;
+    const nextHistory = [...previousMessages, userMsg];
     setMessages(nextHistory);
     setInput('');
     setProgress({
@@ -132,6 +133,13 @@ export function NeonChatView({
         setActiveDraft(result.invoiceDraft);
       }
     } catch (err) {
+      setMessages(previousMessages);
+      setInput(trimmed);
+      setProgress({
+        percentComplete: 0,
+        percentLeft: 100,
+        label: 'Starting Neon...',
+      });
       onError(
         err instanceof Error ? err.message : 'Neon could not generate an invoice right now.',
         'Neon Assistant Error',
@@ -180,7 +188,7 @@ export function NeonChatView({
         {/* Conversation Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <div className="h-9 w-9 rounded-md bg-[#171726] text-white flex items-center justify-center shrink-0">
               <Bot className="h-4.5 w-4.5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -197,7 +205,7 @@ export function NeonChatView({
             type="button"
             onClick={handleReset}
             disabled={sending || messages.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-[#171726] bg-white border border-slate-200 hover:bg-slate-100 rounded-full transition-colors disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New Chat</span>
@@ -313,7 +321,7 @@ export function NeonChatView({
                           <button
                             type="button"
                             onClick={() => onOpenInEditor(msg.draft!)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           >
                             <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Open in Invoice Editor</span>
@@ -333,21 +341,21 @@ export function NeonChatView({
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 min-w-0">
                     <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-emerald-600 shrink-0"
+                      className="h-3.5 w-3.5 animate-spin text-[#171726] shrink-0"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-slate-700 truncate">
                       {progress.label}
                     </span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                  <span className="text-xs font-mono font-bold text-[#171726] tabular-nums whitespace-nowrap shrink-0">
                     {progress.percentLeft}% left
                   </span>
                 </div>
 
                 <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
                   <div
-                    className="h-full w-full bg-emerald-600 origin-left transition-transform duration-150 ease-out"
+                    className="h-full w-full bg-[#171726] origin-left transition-transform duration-150 ease-out"
                     style={{
                       transform: `scaleX(${Math.max(0.05, progress.percentComplete / 100)})`,
                     }}
@@ -374,12 +382,12 @@ export function NeonChatView({
               onKeyDown={handleKeyDown}
               disabled={sending}
               placeholder="e.g. Invoice Acme Logistics (accounts@acmelogistics.ng) 250,000 for Q1 freight audit, due in 14 days..."
-              className="flex-1 px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 disabled:opacity-60"
+              className="flex-1 px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726] disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>Send</span>
@@ -403,7 +411,7 @@ export function NeonChatView({
             <button
               type="button"
               onClick={onGoToSettings}
-              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#171726] hover:text-[#25243d] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Settings className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{hasSavedBusiness ? 'Edit' : 'Set Up'}</span>
@@ -523,7 +531,7 @@ export function NeonChatView({
               <button
                 type="button"
                 onClick={() => onOpenInEditor(activeDraft)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors cursor-pointer"
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 <span>Open Pre-filled Invoice in Editor</span>

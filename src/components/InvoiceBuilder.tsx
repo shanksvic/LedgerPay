@@ -274,7 +274,7 @@ export function InvoiceBuilder({
             <button
               type="button"
               onClick={onDraftWithNeon}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-[#171726] bg-white hover:bg-slate-100 border border-slate-300 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Bot className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Draft with Neon</span>
@@ -328,7 +328,7 @@ export function InvoiceBuilder({
                   type="text"
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
               <div>
@@ -338,7 +338,7 @@ export function InvoiceBuilder({
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 >
                   {Object.values(SUPPORTED_CURRENCIES).map((c) => (
                     <option key={c.code} value={c.code}>
@@ -355,7 +355,7 @@ export function InvoiceBuilder({
                   type="date"
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
               <div>
@@ -366,7 +366,7 @@ export function InvoiceBuilder({
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
             </div>
@@ -376,7 +376,7 @@ export function InvoiceBuilder({
           <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">Your Business</h3>
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#171726] hover:text-[#25243d] hover:underline cursor-pointer">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Upload Logo</span>
                 <input
@@ -397,7 +397,7 @@ export function InvoiceBuilder({
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
                   placeholder="Acme Studio Ltd"
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
               <div>
@@ -409,7 +409,7 @@ export function InvoiceBuilder({
                   value={businessEmail}
                   onChange={(e) => setBusinessEmail(e.target.value)}
                   placeholder="billing@acmestudio.com"
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
             </div>
@@ -422,7 +422,7 @@ export function InvoiceBuilder({
                 value={businessAddress}
                 onChange={(e) => setBusinessAddress(e.target.value)}
                 placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
               />
             </div>
           </div>
@@ -435,7 +435,7 @@ export function InvoiceBuilder({
                 <select
                   defaultValue=""
                   onChange={(e) => handleSelectExistingClient(e.target.value)}
-                  className="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-emerald-600"
+                  className="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:border-[#171726]"
                 >
                   <option value="" disabled>
                     Quick-fill saved client...
@@ -458,7 +458,7 @@ export function InvoiceBuilder({
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   placeholder="Adaeze Okafor"
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
               <div>
@@ -470,7 +470,7 @@ export function InvoiceBuilder({
                   value={clientEmail}
                   onChange={(e) => setClientEmail(e.target.value)}
                   placeholder="adaeze@clientcorp.com"
-                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -482,7 +482,7 @@ export function InvoiceBuilder({
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
                   placeholder="+234 801 234 5678"
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#171726]/15 focus:border-[#171726]"
                 />
               </div>
             </div>
@@ -495,7 +495,7 @@ export function InvoiceBuilder({
               <button
                 type="button"
                 onClick={addLineItem}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#171726] hover:text-[#25243d] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Item</span>
@@ -519,7 +519,7 @@ export function InvoiceBuilder({
                         value={item.name}
                         onChange={(e) => updateLineItem(idx, { name: e.target.value })}
                         placeholder="Service or product name"
-                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                        className="w-full px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                       />
                     </div>
                     <div className="col-span-4 sm:col-span-2">
@@ -536,7 +536,7 @@ export function InvoiceBuilder({
                             quantity: Math.max(1, Number.parseInt(e.target.value, 10) || 1),
                           })
                         }
-                        className="w-full px-2.5 py-2 text-sm font-mono text-right tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                        className="w-full px-2.5 py-2 text-sm font-mono text-right tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                       />
                     </div>
                     <div className="col-span-5 sm:col-span-3">
@@ -553,7 +553,7 @@ export function InvoiceBuilder({
                             unitPrice: Math.max(0, Number.parseFloat(e.target.value) || 0),
                           })
                         }
-                        className="w-full px-2.5 py-2 text-sm font-mono text-right tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                        className="w-full px-2.5 py-2 text-sm font-mono text-right tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                       />
                     </div>
                     <div className="col-span-3 sm:col-span-2 flex items-center justify-end gap-1">
@@ -595,7 +595,7 @@ export function InvoiceBuilder({
                       Math.max(0, Math.min(100, Number.parseFloat(e.target.value) || 0)),
                     )
                   }
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                 />
               </div>
 
@@ -612,12 +612,12 @@ export function InvoiceBuilder({
                     onChange={(e) =>
                       setDiscountValue(Math.max(0, Number.parseFloat(e.target.value) || 0))
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                   />
                   <select
                     value={discountType}
                     onChange={(e) => setDiscountType(e.target.value as DiscountType)}
-                    className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                    className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
                   >
                     <option value="percent">%</option>
                     <option value="fixed">{currency}</option>
@@ -635,7 +635,7 @@ export function InvoiceBuilder({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Thank you for your business. Please settle via the Paystack link."
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
               />
             </div>
           </div>
@@ -646,7 +646,7 @@ export function InvoiceBuilder({
               type="button"
               disabled={submitting !== null}
               onClick={() => handleSave('Draft')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-[#171726] bg-white border border-slate-300 hover:bg-slate-50 rounded-full transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               <span>{submitting === 'Draft' ? 'Saving...' : 'Save as Draft'}</span>
@@ -655,7 +655,7 @@ export function InvoiceBuilder({
               type="button"
               disabled={submitting !== null}
               onClick={() => handleSave('Pending')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>

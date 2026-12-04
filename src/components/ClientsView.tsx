@@ -95,7 +95,7 @@ export function ClientsView({
                         <button
                           type="button"
                           onClick={() => onCreateInvoiceForClient(client)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors cursor-pointer"
                         >
                           <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>New Invoice</span>

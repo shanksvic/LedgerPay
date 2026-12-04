@@ -230,7 +230,7 @@ export function InvoiceSheet({ data }: { data: InvoiceSheetData }) {
                 Discount
                 {data.discountType === 'percent' ? ` (${data.discountValue}%)` : ''}
               </span>
-              <span className="font-mono tabular-nums text-emerald-700">
+              <span className="font-mono tabular-nums text-[#171726]">
                 -{formatMoney(totals.discountSubunit, data.currency)}
               </span>
             </div>

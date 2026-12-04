@@ -425,7 +425,7 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                 <rect x="124" y="36" width="38" height="6" rx="3" fill="#1E1C36" fillOpacity="0.75" />
                 <rect x="124" y="50" width="54" height="4" rx="2" fill="#94A3B8" fillOpacity="0.6" />
                 <rect x="124" y="60" width="46" height="4" rx="2" fill="#94A3B8" fillOpacity="0.6" />
-                <rect x="124" y="84" width="54" height="18" rx="5" fill="#059669" />
+                <rect x="124" y="84" width="54" height="18" rx="9" fill="#171726" />
                 <circle cx="82" cy="126" r="46" fill="#2A2759" />
                 <circle
                   cx="77"
@@ -574,7 +574,7 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                       {currentCase.highlights.map((pt) => (
                         <li key={pt} className="flex items-start gap-2.5">
                           <CheckCircle2
-                            className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5"
+                            className="h-4 w-4 text-[#171726] shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <span>{pt}</span>
@@ -586,7 +586,7 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                       <button
                         type="button"
                         onClick={handleLaunch}
-                        className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#171726] hover:text-emerald-700 transition-colors duration-150 cursor-pointer"
+                        className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#171726] hover:text-[#25243d] hover:underline transition-colors duration-150 cursor-pointer"
                       >
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         <span>Open Workspace</span>

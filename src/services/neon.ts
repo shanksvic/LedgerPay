@@ -39,14 +39,14 @@ interface RawGeminiDraft {
   clientName?: string;
   clientEmail?: string;
   clientPhone?: string;
-  taxRatePercent?: number;
+  taxRatePercent?: number | string;
   discountType?: string;
-  discountValue?: number;
+  discountValue?: number | string;
   notes?: string;
   lineItems?: Array<{
     name?: string;
-    quantity?: number;
-    unitPrice?: number;
+    quantity?: number | string;
+    unitPrice?: number | string;
   }>;
 }
 
@@ -64,7 +64,7 @@ function getGeminiClient(): GoogleGenAI {
   const raw = process.env.GEMINI_API_KEY?.trim();
   if (!raw || raw === 'MY_GEMINI_API_KEY' || raw === 'YOUR_GEMINI_API_KEY') {
     throw new NeonAiError(
-      'Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to use Neon.',
+      'Neon cannot connect right now because the Gemini API key is not set. Please check your Gemini API key in Settings > Secrets.',
       400,
     );
   }
@@ -116,51 +116,196 @@ function normalizeCurrency(raw: string | undefined): CurrencyCode {
   return 'NGN';
 }
 
+function parseNumericValue(value: number | string | undefined, fallback = 0): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : fallback;
+  }
+  if (typeof value === 'string') {
+    const cleaned = value.replace(/[^0-9.-]/g, '');
+    const parsed = Number.parseFloat(cleaned);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isRetryableError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+function extractRawErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart !== -1) {
+    const candidate = raw.slice(jsonStart);
+    try {
+      const parsed = JSON.parse(candidate) as {
+        error?: { message?: string; status?: string; code?: number };
+        message?: string;
+      };
+      if (parsed?.error?.message) return parsed.error.message;
+      if (parsed?.message) return parsed.message;
+    } catch {
+      // Ignore partial JSON parse errors and inspect raw string below
+    }
+  }
+  return raw;
+}
+
+function isAuthOrQuotaError(err: unknown): boolean {
+  const lower = extractRawErrorMessage(err).toLowerCase() + ' ' + String(err).toLowerCase();
   return (
-    msg.includes('503') ||
-    msg.includes('500') ||
-    msg.includes('502') ||
-    msg.includes('unavailable') ||
-    msg.includes('econnreset') ||
-    msg.includes('timeout')
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('api key expired') ||
+    lower.includes('permission_denied') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('403') ||
+    lower.includes('429')
   );
 }
 
-function mapGeminiError(err: unknown): NeonAiError {
+function isModelOrConfigError(err: unknown): boolean {
+  if (isAuthOrQuotaError(err)) return false;
+  const lower = extractRawErrorMessage(err).toLowerCase() + ' ' + String(err).toLowerCase();
+  return (
+    lower.includes('not_found') ||
+    lower.includes('404') ||
+    lower.includes('invalid_argument') ||
+    lower.includes('thinking') ||
+    lower.includes('model') ||
+    lower.includes('unsupported')
+  );
+}
+
+function isTransientError(err: unknown): boolean {
+  if (isAuthOrQuotaError(err)) return false;
+  const lower = extractRawErrorMessage(err).toLowerCase() + ' ' + String(err).toLowerCase();
+  return (
+    lower.includes('503') ||
+    lower.includes('502') ||
+    lower.includes('500') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded') ||
+    lower.includes('econnreset') ||
+    lower.includes('timeout')
+  );
+}
+
+function toHumanReadableGeminiError(err: unknown): NeonAiError {
   if (err instanceof NeonAiError) return err;
-  const rawMsg = err instanceof Error ? err.message : String(err);
-  const lower = rawMsg.toLowerCase();
+
+  const combined = `${extractRawErrorMessage(err)} ${err instanceof Error ? err.message : String(err)}`.toLowerCase();
 
   if (
-    lower.includes('api_key_invalid') ||
-    lower.includes('api key not valid') ||
-    lower.includes('permission_denied') ||
-    lower.includes('403')
+    combined.includes('api_key_invalid') ||
+    combined.includes('api key not valid') ||
+    combined.includes('api key expired') ||
+    combined.includes('permission_denied') ||
+    combined.includes('403')
   ) {
     return new NeonAiError(
-      'Gemini API authentication failed. Please check your GEMINI_API_KEY in Settings > Secrets.',
+      'Neon could not authenticate with the Gemini API. Please check your Gemini API key in Settings > Secrets.',
       400,
     );
   }
-  if (lower.includes('resource_exhausted') || lower.includes('429')) {
+  if (
+    combined.includes('resource_exhausted') ||
+    combined.includes('quota') ||
+    combined.includes('rate limit') ||
+    combined.includes('429')
+  ) {
     return new NeonAiError(
-      'Gemini API quota limit reached right now. Please wait a moment or check your billing quota in Settings > Secrets.',
+      'Neon has reached its temporary AI usage limit. Please wait a moment and try again, or review your API quota in Settings > Secrets.',
       429,
     );
   }
-  if (lower.includes('not_found') || lower.includes('404')) {
+  if (
+    combined.includes('overloaded') ||
+    combined.includes('unavailable') ||
+    combined.includes('503') ||
+    combined.includes('502') ||
+    combined.includes('timeout')
+  ) {
     return new NeonAiError(
-      'The configured Gemini model could not be reached. Please try again shortly.',
+      'Neon is temporarily busy right now. Please try sending your message again in a few seconds.',
+      503,
+    );
+  }
+  if (combined.includes('not_found') || combined.includes('404')) {
+    return new NeonAiError(
+      'The AI invoicing model is temporarily unavailable. Please try again in a moment.',
       502,
     );
   }
-  return new NeonAiError(rawMsg || 'Neon could not process your request right now.', 500);
+  if (
+    combined.includes('syntaxerror') ||
+    combined.includes('unexpected token') ||
+    combined.includes('unexpected end') ||
+    combined.includes('json')
+  ) {
+    return new NeonAiError(
+      'Neon received an incomplete response while building your invoice. Please try sending your prompt again.',
+      502,
+    );
+  }
+  if (
+    combined.includes('invalid_argument') ||
+    combined.includes('schema') ||
+    combined.includes('thinking') ||
+    combined.includes('400')
+  ) {
+    return new NeonAiError(
+      'Neon could not process that prompt format. Please try rephrasing your invoice request.',
+      400,
+    );
+  }
+  if (
+    combined.includes('fetch failed') ||
+    combined.includes('econnreset') ||
+    combined.includes('econnrefused') ||
+    combined.includes('network')
+  ) {
+    return new NeonAiError(
+      'Neon lost connection to the AI service. Please check your connection and try again.',
+      503,
+    );
+  }
+
+  return new NeonAiError(
+    'Neon ran into an unexpected issue while drafting your invoice. Please try again.',
+    500,
+  );
+}
+
+function cleanAssistantMessage(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return 'Here is what I put together for your invoice.';
+  }
+  const withoutCode = raw
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+  return withoutCode || 'Here is what I put together for your invoice.';
+}
+
+function extractJsonOutput(rawText: string): RawGeminiNeonOutput {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned || '{}') as RawGeminiNeonOutput;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as RawGeminiNeonOutput;
+    }
+    throw new Error('Incomplete JSON response from model');
+  }
 }
 
 function sanitizeDraft(params: {
@@ -205,8 +350,8 @@ function sanitizeDraft(params: {
     ? raw.lineItems
         .map((item) => ({
           name: typeof item?.name === 'string' ? item.name.trim() : '',
-          quantity: Math.max(1, Math.floor(Number(item?.quantity) || 1)),
-          unitPrice: Math.max(0, Number(item?.unitPrice) || 0),
+          quantity: Math.max(1, Math.floor(parseNumericValue(item?.quantity, 1))),
+          unitPrice: Math.max(0, parseNumericValue(item?.unitPrice, 0)),
         }))
         .filter((item) => item.name.length > 0 && item.unitPrice > 0)
     : [];
@@ -222,10 +367,8 @@ function sanitizeDraft(params: {
   const issueDate = isIsoDate(raw.issueDate) ? raw.issueDate.trim() : params.today;
   const dueDate = isIsoDate(raw.dueDate) ? raw.dueDate.trim() : plusDaysISO(issueDate, 14);
   const discountType: DiscountType = raw.discountType === 'fixed' ? 'fixed' : 'percent';
-  const rawTax = Number(raw.taxRatePercent);
-  const taxRatePercent = Number.isFinite(rawTax) ? Math.max(0, Math.min(100, rawTax)) : 0;
-  const rawDiscountVal = Number(raw.discountValue);
-  const discountValue = Number.isFinite(rawDiscountVal) ? Math.max(0, rawDiscountVal) : 0;
+  const taxRatePercent = Math.max(0, Math.min(100, parseNumericValue(raw.taxRatePercent, 0)));
+  const discountValue = Math.max(0, parseNumericValue(raw.discountValue, 0));
 
   return {
     missingFields: [],
@@ -337,7 +480,7 @@ export async function generateNeonInvoiceTurn(params: {
     `2. Never invent client details or prices. If clientName, valid clientEmail, or priced line items are missing, set needsMoreInfo=true, hasDraft=false, list missingFields (and optionally mention optional clientPhone when asking for contact info).`,
     `3. Default currency is NGN unless NGN, GHS, KES, ZAR, or USD is specified. Calculate relative dates to YYYY-MM-DD.`,
     `4. When all required fields are present, set needsMoreInfo=false, hasDraft=true, and fill draft completely.`,
-    `5. Keep assistantMessage short (1-2 sentences) with zero code blocks or markdown backticks.`,
+    `5. Keep assistantMessage short (1-2 sentences) with plain text only—never include code blocks or JSON.`,
   ].join('\n');
 
   const contents = params.messages.map((m) => ({
@@ -351,18 +494,35 @@ export async function generateNeonInvoiceTurn(params: {
     label: 'Understanding your request...',
   });
 
+  const modelCandidates: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
+    { model: 'gemini-3.1-flash-lite' },
+    { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+    { model: 'gemini-4-hydrogen' },
+  ];
+
   let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
+
+  for (let i = 0; i < modelCandidates.length; i++) {
+    const candidate = modelCandidates[i];
     try {
+      const config: {
+        systemInstruction: string;
+        thinkingConfig?: { thinkingLevel: ThinkingLevel };
+        responseMimeType: string;
+        responseSchema: typeof NEON_RESPONSE_SCHEMA;
+      } = {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: NEON_RESPONSE_SCHEMA,
+      };
+      if (candidate.thinkingLevel) {
+        config.thinkingConfig = { thinkingLevel: candidate.thinkingLevel };
+      }
+
       const stream = await ai.models.generateContentStream({
-        model: 'gemini-3.1-flash-lite',
+        model: candidate.model,
         contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          responseMimeType: 'application/json',
-          responseSchema: NEON_RESPONSE_SCHEMA,
-        },
+        config,
       });
 
       let rawText = '';
@@ -393,13 +553,8 @@ export async function generateNeonInvoiceTurn(params: {
         label: 'Verifying totals and dates...',
       });
 
-      const trimmed = rawText.trim() || '{}';
-      const parsed = JSON.parse(trimmed) as RawGeminiNeonOutput;
-
-      const baseMessage =
-        typeof parsed.assistantMessage === 'string' && parsed.assistantMessage.trim()
-          ? parsed.assistantMessage.trim()
-          : 'Here is what I put together for your invoice.';
+      const parsed = extractJsonOutput(rawText);
+      const baseMessage = cleanAssistantMessage(parsed.assistantMessage);
 
       const rawMissing = Array.isArray(parsed.missingFields)
         ? parsed.missingFields.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
@@ -441,13 +596,18 @@ export async function generateNeonInvoiceTurn(params: {
       };
     } catch (err) {
       lastError = err;
-      if (attempt < 1 && isRetryableError(err)) {
-        await sleep(300);
+      if (isAuthOrQuotaError(err)) {
+        throw toHumanReadableGeminiError(err);
+      }
+      if (i < modelCandidates.length - 1 && (isModelOrConfigError(err) || isTransientError(err))) {
+        if (isTransientError(err)) {
+          await sleep(250);
+        }
         continue;
       }
-      throw mapGeminiError(err);
+      throw toHumanReadableGeminiError(err);
     }
   }
 
-  throw mapGeminiError(lastError);
+  throw toHumanReadableGeminiError(lastError);
 }

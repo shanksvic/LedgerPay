@@ -152,7 +152,7 @@ export function SettingsView({
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
               placeholder="Acme Studio Ltd"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
             />
           </div>
 
@@ -165,7 +165,7 @@ export function SettingsView({
               required
               value={businessEmail}
               onChange={(e) => setBusinessEmail(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
             />
           </div>
 
@@ -178,7 +178,7 @@ export function SettingsView({
               value={businessAddress}
               onChange={(e) => setBusinessAddress(e.target.value)}
               placeholder="14 Adeola Odeku Street, Victoria Island, Lagos"
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-[#171726]"
             />
           </div>
         </div>
@@ -187,7 +187,7 @@ export function SettingsView({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#171726] hover:bg-[#25243d] rounded-full transition-colors disabled:opacity-50 cursor-pointer"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{saving ? 'Saving...' : 'Save Business Profile'}</span>
@@ -211,7 +211,7 @@ export function SettingsView({
           <span
             className={`px-2.5 py-1 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 ${
               paystackConfigured
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                ? 'bg-[#171726] text-white border-[#171726]'
                 : 'bg-amber-50 text-amber-700 border-amber-200'
             }`}
           >
@@ -234,7 +234,7 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={copyWebhook}
-                className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#171726] hover:text-[#25243d] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {copiedWebhook ? (
                   <>
@@ -253,7 +253,7 @@ export function SettingsView({
 
           <div className="space-y-1.5">
             <p className="font-semibold text-slate-900 flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-[#171726]" aria-hidden="true" />
               <span>2. How Settlement Verification Works</span>
             </p>
             <p className="leading-relaxed">
