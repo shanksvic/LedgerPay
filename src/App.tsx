@@ -20,7 +20,7 @@ import { PublicInvoicePage } from './components/PublicInvoicePage.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import {
-  askNeonInvoice,
+  askNeonInvoiceStream,
   deleteClient,
   deleteInvoice,
   fetchClients,
@@ -36,6 +36,7 @@ import type {
   ClientDTO,
   InvoiceDraftInput,
   InvoiceDTO,
+  NeonProgressEvent,
 } from './types/invoice.ts';
 
 type WorkspaceTab = 'invoices' | 'neon' | 'builder' | 'clients' | 'settings';
@@ -200,9 +201,12 @@ function WorkspaceShell() {
     setBusinessProfile(res.businessProfile);
   };
 
-  const handleAskNeon = async (messages: Array<{ role: 'user' | 'assistant'; text: string }>) => {
+  const handleAskNeon = async (
+    messages: Array<{ role: 'user' | 'assistant'; text: string }>,
+    onProgress: (progress: NeonProgressEvent) => void,
+  ) => {
     const token = await getIdToken();
-    return askNeonInvoice(token, messages);
+    return askNeonInvoiceStream(token, messages, onProgress);
   };
 
   const openNewInvoice = (client: ClientDTO | null = null) => {

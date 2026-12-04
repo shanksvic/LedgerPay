@@ -4,6 +4,7 @@ import type {
   InvoiceDraftInput,
   InvoiceDTO,
   NeonInvoiceResponse,
+  NeonProgressEvent,
 } from '../types/invoice.ts';
 
 async function apiFetch<T>(
@@ -150,4 +151,83 @@ export async function askNeonInvoice(
     },
     token,
   );
+}
+
+export async function askNeonInvoiceStream(
+  token: string,
+  messages: Array<{ role: 'user' | 'assistant'; text: string }>,
+  onProgress: (progress: NeonProgressEvent) => void,
+): Promise<NeonInvoiceResponse> {
+  const res = await fetch('/api/ai/neon-invoice/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ messages }),
+  });
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok || !contentType.includes('text/event-stream') || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalResult: NeonInvoiceResponse | null = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      const jsonStr = line.slice(5).trim();
+      if (!jsonStr) continue;
+
+      let event: {
+        type?: string;
+        percentComplete?: number;
+        percentLeft?: number;
+        label?: string;
+        result?: NeonInvoiceResponse;
+        error?: string;
+      };
+      try {
+        event = JSON.parse(jsonStr);
+      } catch {
+        continue;
+      }
+
+      if (event.type === 'progress') {
+        onProgress({
+          percentComplete: Math.max(0, Math.min(99, Number(event.percentComplete) || 0)),
+          percentLeft: Math.max(1, Math.min(100, Number(event.percentLeft) || 100)),
+          label: event.label || 'Drafting invoice...',
+        });
+      } else if (event.type === 'error') {
+        throw new Error(event.error || 'Neon could not generate an invoice right now.');
+      } else if (event.type === 'done' && event.result) {
+        onProgress({
+          percentComplete: 100,
+          percentLeft: 0,
+          label: 'Invoice ready',
+        });
+        finalResult = event.result;
+      }
+    }
+  }
+
+  if (!finalResult) {
+    throw new Error('Neon connection ended before completing the invoice.');
+  }
+
+  return finalResult;
 }

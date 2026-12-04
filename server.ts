@@ -525,35 +525,38 @@ async function startServer() {
     }
   });
 
-  // Neon AI Conversational Invoice Generator
+  // Neon AI Conversational Invoice Generator (JSON + SSE Streaming)
+  function parseNeonMessages(rawMessages: unknown): NeonTurnInputMessage[] | null {
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) return null;
+    const messages: NeonTurnInputMessage[] = rawMessages
+      .slice(-24)
+      .filter(
+        (m: unknown): m is { role: unknown; text: unknown } =>
+          Boolean(m && typeof m === 'object'),
+      )
+      .map((m) => ({
+        role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+        text: typeof m.text === 'string' ? m.text.trim().slice(0, 4000) : '',
+      }))
+      .filter((m) => m.text.length > 0);
+    if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
+      return null;
+    }
+    return messages;
+  }
+
   app.post('/api/ai/neon-invoice', requireAuth, async (req: AuthRequest, res: Response) => {
     try {
+      const messages = parseNeonMessages(req.body?.messages);
+      if (!messages) {
+        return res.status(400).json({ error: 'A valid user message is required.' });
+      }
+
       const user = await getOrCreateUser(
         req.user!.uid,
         req.user!.email || 'merchant@example.com',
         (req.user!.name as string | undefined) ?? null,
       );
-
-      const rawMessages = req.body?.messages;
-      if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
-        return res.status(400).json({ error: 'Please enter a message for Neon.' });
-      }
-
-      const messages: NeonTurnInputMessage[] = rawMessages
-        .slice(-24)
-        .filter(
-          (m: unknown): m is { role: unknown; text: unknown } =>
-            Boolean(m && typeof m === 'object'),
-        )
-        .map((m) => ({
-          role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
-          text: typeof m.text === 'string' ? m.text.trim().slice(0, 4000) : '',
-        }))
-        .filter((m) => m.text.length > 0);
-
-      if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
-        return res.status(400).json({ error: 'A valid user message is required.' });
-      }
 
       const [profile, nextInvoiceNumber] = await Promise.all([
         getBusinessProfile(user.id),
@@ -577,6 +580,77 @@ async function startServer() {
       res.status(500).json({ error: msg });
     }
   });
+
+  app.post(
+    '/api/ai/neon-invoice/stream',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      const messages = parseNeonMessages(req.body?.messages);
+      if (!messages) {
+        return res.status(400).json({ error: 'A valid user message is required.' });
+      }
+
+      let closed = false;
+      req.on('close', () => {
+        closed = true;
+      });
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      const sendEvent = (payload: Record<string, unknown>) => {
+        if (closed || res.writableEnded) return;
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      };
+
+      try {
+        sendEvent({
+          type: 'progress',
+          percentComplete: 15,
+          percentLeft: 85,
+          label: 'Loading business profile...',
+        });
+
+        const user = await getOrCreateUser(
+          req.user!.uid,
+          req.user!.email || 'merchant@example.com',
+          (req.user!.name as string | undefined) ?? null,
+        );
+
+        const [profile, nextInvoiceNumber] = await Promise.all([
+          getBusinessProfile(user.id),
+          getNextInvoiceNumber(user.id),
+        ]);
+
+        const result = await generateNeonInvoiceTurn({
+          messages,
+          profile,
+          fallbackUserEmail: user.email,
+          nextInvoiceNumber,
+          onProgress: (progress) => {
+            sendEvent({ type: 'progress', ...progress });
+          },
+        });
+
+        sendEvent({
+          type: 'done',
+          percentComplete: 100,
+          percentLeft: 0,
+          result,
+        });
+        if (!res.writableEnded) res.end();
+      } catch (error) {
+        const msg =
+          error instanceof Error ? error.message : 'Neon failed to process the prompt.';
+        console.error('Error in POST /api/ai/neon-invoice/stream:', error);
+        sendEvent({ type: 'error', error: msg });
+        if (!res.writableEnded) res.end();
+      }
+    },
+  );
 
   // Public Client Invoice Endpoints (No auth required for clients viewing/paying /invoice/:id)
   app.get('/api/public/invoices/:publicId', async (req: Request, res: Response) => {

@@ -120,6 +120,12 @@ export interface NeonInvoiceResponse {
   invoiceDraft: InvoiceDraftInput | null;
 }
 
+export interface NeonProgressEvent {
+  percentComplete: number;
+  percentLeft: number;
+  label: string;
+}
+
 export function toSubunits(majorAmount: number): number {
   if (!Number.isFinite(majorAmount) || majorAmount < 0) return 0;
   return Math.round(majorAmount * 100);

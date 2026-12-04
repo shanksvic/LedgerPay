@@ -16,6 +16,7 @@ import {
   type InvoiceDraftInput,
   type NeonChatMessage,
   type NeonInvoiceResponse,
+  type NeonProgressEvent,
 } from '../types/invoice.ts';
 
 interface NeonChatViewProps {
@@ -24,6 +25,7 @@ interface NeonChatViewProps {
   nextInvoiceNumber: string;
   onSendPrompt: (
     messages: Array<{ role: 'user' | 'assistant'; text: string }>,
+    onProgress: (progress: NeonProgressEvent) => void,
   ) => Promise<NeonInvoiceResponse>;
   onOpenInEditor: (draft: InvoiceDraftInput) => void;
   onGoToSettings: () => void;
@@ -52,12 +54,34 @@ export function NeonChatView({
   const [messages, setMessages] = useState<NeonChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState<NeonProgressEvent>({
+    percentComplete: 0,
+    percentLeft: 100,
+    label: 'Starting Neon...',
+  });
   const [activeDraft, setActiveDraft] = useState<InvoiceDraftInput | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    if (!sending) return;
+    const timer = window.setInterval(() => {
+      setProgress((prev) => {
+        if (prev.percentComplete >= 88) return prev;
+        const step = prev.percentComplete < 35 ? 3 : 1;
+        const nextComplete = Math.min(88, prev.percentComplete + step);
+        return {
+          ...prev,
+          percentComplete: nextComplete,
+          percentLeft: 100 - nextComplete,
+        };
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [sending]);
 
   const sendText = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -72,6 +96,11 @@ export function NeonChatView({
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
     setInput('');
+    setProgress({
+      percentComplete: 8,
+      percentLeft: 92,
+      label: 'Sending prompt to Neon...',
+    });
     setSending(true);
 
     try {
@@ -79,7 +108,16 @@ export function NeonChatView({
         role: m.role,
         text: m.text,
       }));
-      const result = await onSendPrompt(apiMessages);
+      const result = await onSendPrompt(apiMessages, (serverProgress) => {
+        setProgress((prev) => {
+          const nextComplete = Math.max(prev.percentComplete, serverProgress.percentComplete);
+          return {
+            percentComplete: nextComplete,
+            percentLeft: Math.max(0, 100 - nextComplete),
+            label: serverProgress.label,
+          };
+        });
+      });
 
       const assistantMsg: NeonChatMessage = {
         id: createMessageId(),
@@ -291,9 +329,34 @@ export function NeonChatView({
 
           {sending && (
             <div className="flex justify-start">
-              <div className="bg-slate-50 border border-slate-200 text-slate-600 rounded-lg px-4 py-3 text-xs font-medium inline-flex items-center gap-2">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" aria-hidden="true" />
-                <span>Neon is reviewing your invoice details...</span>
+              <div className="w-full max-w-sm bg-slate-50 border border-slate-200 rounded-lg px-4 py-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin text-emerald-600 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="text-xs font-medium text-slate-700 truncate">
+                      {progress.label}
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
+                    {progress.percentLeft}% left
+                  </span>
+                </div>
+
+                <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full w-full bg-emerald-600 origin-left transition-transform duration-150 ease-out"
+                    style={{
+                      transform: `scaleX(${Math.max(0.05, progress.percentComplete / 100)})`,
+                    }}
+                  />
+                </div>
+
+                <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                  {progress.percentComplete}% complete
+                </p>
               </div>
             </div>
           )}

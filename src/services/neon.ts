@@ -22,6 +22,12 @@ export interface NeonTurnInputMessage {
   text: string;
 }
 
+export interface NeonProgressEvent {
+  percentComplete: number;
+  percentLeft: number;
+  label: string;
+}
+
 interface RawGeminiDraft {
   invoiceNumber?: string;
   currency?: string;
@@ -52,12 +58,29 @@ interface RawGeminiNeonOutput {
   draft?: RawGeminiDraft;
 }
 
-function getGeminiApiKey(): string | null {
+let cachedClient: { key: string; ai: GoogleGenAI } | null = null;
+
+function getGeminiClient(): GoogleGenAI {
   const raw = process.env.GEMINI_API_KEY?.trim();
   if (!raw || raw === 'MY_GEMINI_API_KEY' || raw === 'YOUR_GEMINI_API_KEY') {
-    return null;
+    throw new NeonAiError(
+      'Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to use Neon.',
+      400,
+    );
   }
-  return raw;
+  if (cachedClient && cachedClient.key === raw) {
+    return cachedClient.ai;
+  }
+  const ai = new GoogleGenAI({
+    apiKey: raw,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+  cachedClient = { key: raw, ai };
+  return ai;
 }
 
 function isValidEmail(email: string | undefined | null): boolean {
@@ -110,6 +133,7 @@ function isRetryableError(err: unknown): boolean {
 }
 
 function mapGeminiError(err: unknown): NeonAiError {
+  if (err instanceof NeonAiError) return err;
   const rawMsg = err instanceof Error ? err.message : String(err);
   const lower = rawMsg.toLowerCase();
 
@@ -229,28 +253,72 @@ function sanitizeDraft(params: {
   };
 }
 
+const NEON_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    assistantMessage: { type: Type.STRING },
+    needsMoreInfo: { type: Type.BOOLEAN },
+    missingFields: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    hasDraft: { type: Type.BOOLEAN },
+    draft: {
+      type: Type.OBJECT,
+      properties: {
+        invoiceNumber: { type: Type.STRING },
+        currency: { type: Type.STRING },
+        issueDate: { type: Type.STRING },
+        dueDate: { type: Type.STRING },
+        businessName: { type: Type.STRING },
+        businessEmail: { type: Type.STRING },
+        businessAddress: { type: Type.STRING },
+        clientName: { type: Type.STRING },
+        clientEmail: { type: Type.STRING },
+        clientPhone: { type: Type.STRING },
+        taxRatePercent: { type: Type.NUMBER },
+        discountType: { type: Type.STRING },
+        discountValue: { type: Type.NUMBER },
+        notes: { type: Type.STRING },
+        lineItems: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING },
+              quantity: { type: Type.NUMBER },
+              unitPrice: { type: Type.NUMBER },
+            },
+            required: ['name', 'quantity', 'unitPrice'],
+          },
+        },
+      },
+    },
+  },
+  required: ['assistantMessage', 'needsMoreInfo', 'missingFields', 'hasDraft'],
+};
+
+function inferStageLabel(accumulatedJson: string): string {
+  if (accumulatedJson.includes('"lineItems"')) {
+    return 'Structuring line items and totals...';
+  }
+  if (accumulatedJson.includes('"draft"')) {
+    return 'Filling client and invoice fields...';
+  }
+  if (accumulatedJson.includes('"missingFields"')) {
+    return 'Checking required invoice details...';
+  }
+  return 'Analyzing your invoice prompt...';
+}
+
 export async function generateNeonInvoiceTurn(params: {
   messages: NeonTurnInputMessage[];
   profile: BusinessProfileDTO | null;
   fallbackUserEmail: string;
   nextInvoiceNumber: string;
+  onProgress?: (progress: NeonProgressEvent) => void;
 }): Promise<NeonInvoiceResponse> {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new NeonAiError(
-      'Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to use Neon.',
-      400,
-    );
-  }
-
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  const ai = getGeminiClient();
 
   const today = todayISO();
   const defaultDue = plusDaysISO(today, 14);
@@ -258,24 +326,18 @@ export async function generateNeonInvoiceTurn(params: {
     businessName: params.profile?.businessName || '',
     businessEmail: params.profile?.businessEmail || params.fallbackUserEmail || '',
     businessAddress: params.profile?.businessAddress || '',
-    hasUploadedLogo: Boolean(params.profile?.logoUrl),
   };
 
   const systemInstruction = [
-    'You are Neon, the friendly and concise AI invoicing assistant inside LedgerPay.',
-    'Your job is to help the merchant draft an accurate invoice from natural-language conversation.',
-    `Today's date is ${today}. Default issue date is ${today}. Default due date (when not mentioned) is ${defaultDue} (14 days).`,
-    `Next invoice number to use unless the user asks for another one: ${params.nextInvoiceNumber}.`,
-    `Merchant Business Profile from Settings: ${JSON.stringify(profileSummary)}.`,
-    'Rules you MUST follow strictly:',
-    '1. Always use the Merchant Business Profile from Settings for businessName, businessEmail, and businessAddress when present. If businessName or businessEmail is empty in Settings, ask the merchant for their business name/email.',
-    '2. NEVER invent, guess, or fabricate client details or prices. If clientName or a valid clientEmail is missing from the conversation, ask the merchant clearly for the missing client details (name, email, and optional phone number).',
-    '3. NEVER invent line items or prices. At least one line item must have a clear description and unitPrice > 0. If quantities are omitted, quantity = 1. If prices are missing or unclear, ask for them.',
-    '4. Default currency is NGN unless the merchant specifies NGN, GHS, KES, ZAR, or USD.',
-    '5. When the merchant mentions relative dates (such as "due in 7 days" or "due next week"), calculate the exact YYYY-MM-DD date relative to today.',
-    '6. Set needsMoreInfo = true and hasDraft = false whenever any required detail (businessName, valid businessEmail, clientName, valid clientEmail, or priced line items) is missing, and list those missing items in missingFields.',
-    '7. Only set needsMoreInfo = false and hasDraft = true when all required fields are explicitly provided across the conversation or Settings profile. Populate every field in draft accurately.',
-    '8. Keep assistantMessage warm, brief (1-3 short sentences), and easy to scan. NEVER output code blocks, JSON syntax, or markdown backticks in assistantMessage.',
+    `You are Neon, LedgerPay's concise AI invoicing assistant.`,
+    `Today: ${today}. Default issueDate: ${today}. Default dueDate: ${defaultDue}. Next invoiceNumber: ${params.nextInvoiceNumber}.`,
+    `Merchant Business Profile: ${JSON.stringify(profileSummary)}.`,
+    `Rules:`,
+    `1. Use the Merchant Business Profile for businessName, businessEmail, and businessAddress. Ask if businessName or businessEmail is empty.`,
+    `2. Never invent client details or prices. If clientName, valid clientEmail, or priced line items are missing, set needsMoreInfo=true, hasDraft=false, list missingFields (and optionally mention optional clientPhone when asking for contact info).`,
+    `3. Default currency is NGN unless NGN, GHS, KES, ZAR, or USD is specified. Calculate relative dates to YYYY-MM-DD.`,
+    `4. When all required fields are present, set needsMoreInfo=false, hasDraft=true, and fill draft completely.`,
+    `5. Keep assistantMessage short (1-2 sentences) with zero code blocks or markdown backticks.`,
   ].join('\n');
 
   const contents = params.messages.map((m) => ({
@@ -283,77 +345,56 @@ export async function generateNeonInvoiceTurn(params: {
     parts: [{ text: m.text }],
   }));
 
+  params.onProgress?.({
+    percentComplete: 30,
+    percentLeft: 70,
+    label: 'Understanding your request...',
+  });
+
   let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      const stream = await ai.models.generateContentStream({
+        model: 'gemini-3.1-flash-lite',
         contents,
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              assistantMessage: {
-                type: Type.STRING,
-                description: 'Natural language reply to the merchant. Never include code or JSON.',
-              },
-              needsMoreInfo: {
-                type: Type.BOOLEAN,
-                description:
-                  'True if client name, valid client email, business name/email, or line item pricing is still missing.',
-              },
-              missingFields: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'List of missing required fields to ask the user for.',
-              },
-              hasDraft: {
-                type: Type.BOOLEAN,
-                description: 'True only when a complete invoice draft is ready.',
-              },
-              draft: {
-                type: Type.OBJECT,
-                description: 'Structured invoice draft when hasDraft is true.',
-                properties: {
-                  invoiceNumber: { type: Type.STRING },
-                  currency: { type: Type.STRING },
-                  issueDate: { type: Type.STRING },
-                  dueDate: { type: Type.STRING },
-                  businessName: { type: Type.STRING },
-                  businessEmail: { type: Type.STRING },
-                  businessAddress: { type: Type.STRING },
-                  clientName: { type: Type.STRING },
-                  clientEmail: { type: Type.STRING },
-                  clientPhone: { type: Type.STRING },
-                  taxRatePercent: { type: Type.NUMBER },
-                  discountType: { type: Type.STRING },
-                  discountValue: { type: Type.NUMBER },
-                  notes: { type: Type.STRING },
-                  lineItems: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        name: { type: Type.STRING },
-                        quantity: { type: Type.NUMBER },
-                        unitPrice: { type: Type.NUMBER },
-                      },
-                      required: ['name', 'quantity', 'unitPrice'],
-                    },
-                  },
-                },
-              },
-            },
-            required: ['assistantMessage', 'needsMoreInfo', 'missingFields', 'hasDraft'],
-          },
+          responseSchema: NEON_RESPONSE_SCHEMA,
         },
       });
 
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as RawGeminiNeonOutput;
+      let rawText = '';
+      let lastReportedPct = 30;
+
+      for await (const chunk of stream) {
+        const chunkText = chunk.text ?? '';
+        if (!chunkText) continue;
+        rawText += chunkText;
+
+        const computedPct = Math.min(
+          92,
+          30 + Math.round((1 - Math.exp(-rawText.length / 220)) * 62),
+        );
+        if (computedPct > lastReportedPct) {
+          lastReportedPct = computedPct;
+          params.onProgress?.({
+            percentComplete: computedPct,
+            percentLeft: 100 - computedPct,
+            label: inferStageLabel(rawText),
+          });
+        }
+      }
+
+      params.onProgress?.({
+        percentComplete: 96,
+        percentLeft: 4,
+        label: 'Verifying totals and dates...',
+      });
+
+      const trimmed = rawText.trim() || '{}';
+      const parsed = JSON.parse(trimmed) as RawGeminiNeonOutput;
 
       const baseMessage =
         typeof parsed.assistantMessage === 'string' && parsed.assistantMessage.trim()
@@ -400,8 +441,8 @@ export async function generateNeonInvoiceTurn(params: {
       };
     } catch (err) {
       lastError = err;
-      if (attempt < 2 && isRetryableError(err)) {
-        await sleep(500 * Math.pow(2, attempt));
+      if (attempt < 1 && isRetryableError(err)) {
+        await sleep(300);
         continue;
       }
       throw mapGeminiError(err);
