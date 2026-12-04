@@ -1,4 +1,5 @@
 import {
+  Bot,
   FilePlus2,
   FileText,
   LogOut,
@@ -14,10 +15,12 @@ import { DashboardView } from './components/DashboardView.tsx';
 import { ErrorPopup } from './components/ErrorPopup.tsx';
 import { InvoiceBuilder } from './components/InvoiceBuilder.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
+import { NeonChatView } from './components/NeonChatView.tsx';
 import { PublicInvoicePage } from './components/PublicInvoicePage.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import {
+  askNeonInvoice,
   deleteClient,
   deleteInvoice,
   fetchClients,
@@ -35,7 +38,7 @@ import type {
   InvoiceDTO,
 } from './types/invoice.ts';
 
-type WorkspaceTab = 'invoices' | 'builder' | 'clients' | 'settings';
+type WorkspaceTab = 'invoices' | 'neon' | 'builder' | 'clients' | 'settings';
 
 function parsePublicInvoiceId(pathname: string): string | null {
   const match = pathname.match(/^\/invoice\/([^/?#]+)/);
@@ -58,6 +61,8 @@ function WorkspaceShell() {
 
   const [loadingData, setLoadingData] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<InvoiceDTO | null>(null);
+  const [aiDraft, setAiDraft] = useState<InvoiceDraftInput | null>(null);
+  const [aiDraftSeq, setAiDraftSeq] = useState(0);
   const [preselectedClient, setPreselectedClient] = useState<ClientDTO | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [errorPopup, setErrorPopup] = useState<{ title: string; message: string } | null>(
@@ -195,15 +200,32 @@ function WorkspaceShell() {
     setBusinessProfile(res.businessProfile);
   };
 
+  const handleAskNeon = async (messages: Array<{ role: 'user' | 'assistant'; text: string }>) => {
+    const token = await getIdToken();
+    return askNeonInvoice(token, messages);
+  };
+
   const openNewInvoice = (client: ClientDTO | null = null) => {
     setEditingInvoice(null);
+    setAiDraft(null);
     setPreselectedClient(client);
     setActiveTab('builder');
     setMobileMenuOpen(false);
   };
 
+  const openAiDraftInEditor = (draft: InvoiceDraftInput) => {
+    setEditingInvoice(null);
+    setPreselectedClient(null);
+    setAiDraft(draft);
+    setAiDraftSeq((prev) => prev + 1);
+    setActiveTab('builder');
+    setMobileMenuOpen(false);
+    notify('Neon draft loaded into the invoice editor.');
+  };
+
   const navItems: Array<{ id: WorkspaceTab; label: string; icon: typeof FileText }> = [
     { id: 'invoices', label: 'Invoices', icon: FileText },
+    { id: 'neon', label: 'Ask Neon', icon: Bot },
     { id: 'builder', label: 'Create Invoice', icon: FilePlus2 },
     { id: 'clients', label: 'Clients', icon: Users },
     { id: 'settings', label: 'Settings & Webhooks', icon: Settings },
@@ -211,6 +233,7 @@ function WorkspaceShell() {
 
   const breadcrumbLabel: Record<WorkspaceTab, string> = {
     invoices: 'Invoices',
+    neon: 'Ask Neon',
     builder: editingInvoice ? `Edit ${editingInvoice.invoiceNumber}` : 'New Invoice',
     clients: 'Clients',
     settings: 'Settings & Webhooks',
@@ -218,8 +241,8 @@ function WorkspaceShell() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-white border-r border-slate-200">
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 bg-white border-r border-slate-200">
         <div className="h-14 px-5 border-b border-slate-200 flex items-center gap-2.5">
           <div className="h-7 w-7 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
             <Receipt className="h-4 w-4" aria-hidden="true" />
@@ -334,9 +357,9 @@ function WorkspaceShell() {
       )}
 
       {/* Main Content Viewport */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col lg:pl-60">
         {/* Top Bar Contract: Breadcrumb Left — Primary Action Right */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="h-14 bg-white/95 backdrop-blur-sm lg:sticky lg:top-0 lg:z-20 border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -379,6 +402,7 @@ function WorkspaceShell() {
               onCreateNew={() => openNewInvoice(null)}
               onEditInvoice={(inv) => {
                 setEditingInvoice(inv);
+                setAiDraft(null);
                 setPreselectedClient(null);
                 setActiveTab('builder');
               }}
@@ -390,10 +414,26 @@ function WorkspaceShell() {
             />
           )}
 
+          <div className={activeTab === 'neon' ? 'block' : 'hidden'}>
+            <NeonChatView
+              businessProfile={businessProfile}
+              userEmail={user.email || ''}
+              nextInvoiceNumber={nextInvoiceNumber}
+              onSendPrompt={handleAskNeon}
+              onOpenInEditor={openAiDraftInEditor}
+              onGoToSettings={() => setActiveTab('settings')}
+              onError={showError}
+            />
+          </div>
+
           {activeTab === 'builder' && (
             <InvoiceBuilder
-              key={editingInvoice?.id ?? preselectedClient?.id ?? 'new'}
+              key={
+                editingInvoice?.id ??
+                (aiDraft ? `ai-${aiDraftSeq}` : (preselectedClient?.id ?? 'new'))
+              }
               initialInvoice={editingInvoice}
+              aiDraft={aiDraft}
               defaultInvoiceNumber={nextInvoiceNumber}
               businessProfile={businessProfile}
               clients={clients}
@@ -401,9 +441,11 @@ function WorkspaceShell() {
               userEmail={user.email || ''}
               onCancel={() => {
                 setEditingInvoice(null);
+                setAiDraft(null);
                 setPreselectedClient(null);
                 setActiveTab('invoices');
               }}
+              onDraftWithNeon={() => setActiveTab('neon')}
               onSubmit={handleSaveInvoice}
               onOpenPublicLink={(pubId) => navigate(`/invoice/${pubId}`)}
               onNotify={notify}

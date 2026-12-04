@@ -35,6 +35,11 @@ import {
   verifyPaystackTransaction,
 } from './src/services/paystack.ts';
 import {
+  generateNeonInvoiceTurn,
+  NeonAiError,
+  type NeonTurnInputMessage,
+} from './src/services/neon.ts';
+import {
   SUPPORTED_CURRENCIES,
   type CurrencyCode,
   type InvoiceDraftInput,
@@ -517,6 +522,59 @@ async function startServer() {
     } catch (error) {
       console.error('Error in DELETE /api/invoices/:id:', error);
       res.status(500).json({ error: 'Failed to delete invoice.' });
+    }
+  });
+
+  // Neon AI Conversational Invoice Generator
+  app.post('/api/ai/neon-invoice', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const user = await getOrCreateUser(
+        req.user!.uid,
+        req.user!.email || 'merchant@example.com',
+        (req.user!.name as string | undefined) ?? null,
+      );
+
+      const rawMessages = req.body?.messages;
+      if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+        return res.status(400).json({ error: 'Please enter a message for Neon.' });
+      }
+
+      const messages: NeonTurnInputMessage[] = rawMessages
+        .slice(-24)
+        .filter(
+          (m: unknown): m is { role: unknown; text: unknown } =>
+            Boolean(m && typeof m === 'object'),
+        )
+        .map((m) => ({
+          role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+          text: typeof m.text === 'string' ? m.text.trim().slice(0, 4000) : '',
+        }))
+        .filter((m) => m.text.length > 0);
+
+      if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
+        return res.status(400).json({ error: 'A valid user message is required.' });
+      }
+
+      const [profile, nextInvoiceNumber] = await Promise.all([
+        getBusinessProfile(user.id),
+        getNextInvoiceNumber(user.id),
+      ]);
+
+      const result = await generateNeonInvoiceTurn({
+        messages,
+        profile,
+        fallbackUserEmail: user.email,
+        nextInvoiceNumber,
+      });
+
+      res.json(result);
+    } catch (error) {
+      if (error instanceof NeonAiError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      const msg = error instanceof Error ? error.message : 'Neon failed to process the prompt.';
+      console.error('Error in POST /api/ai/neon-invoice:', error);
+      res.status(500).json({ error: msg });
     }
   });
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, PenLine, Plus, Send, Save, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Bot, Eye, PenLine, Plus, Send, Save, Trash2, Upload } from 'lucide-react';
 import { useState, type ChangeEvent } from 'react';
 import {
   SUPPORTED_CURRENCIES,
@@ -15,12 +15,14 @@ import { InvoiceSheet } from './InvoiceSheet.tsx';
 
 interface InvoiceBuilderProps {
   initialInvoice: InvoiceDTO | null;
+  aiDraft?: InvoiceDraftInput | null;
   defaultInvoiceNumber: string;
   businessProfile: BusinessProfileDTO | null;
   clients: ClientDTO[];
   preselectedClient?: ClientDTO | null;
   userEmail: string;
   onCancel: () => void;
+  onDraftWithNeon?: () => void;
   onSubmit: (draft: InvoiceDraftInput) => Promise<InvoiceDTO>;
   onOpenPublicLink: (publicId: string) => void;
   onNotify: (message: string) => void;
@@ -39,12 +41,14 @@ function plusDaysISO(days: number): string {
 
 export function InvoiceBuilder({
   initialInvoice,
+  aiDraft,
   defaultInvoiceNumber,
   businessProfile,
   clients,
   preselectedClient,
   userEmail,
   onCancel,
+  onDraftWithNeon,
   onSubmit,
   onOpenPublicLink,
   onNotify,
@@ -54,35 +58,45 @@ export function InvoiceBuilder({
   const [submitting, setSubmitting] = useState<'Draft' | 'Pending' | null>(null);
 
   const [invoiceNumber, setInvoiceNumber] = useState(
-    initialInvoice?.invoiceNumber ?? defaultInvoiceNumber,
+    initialInvoice?.invoiceNumber ?? aiDraft?.invoiceNumber ?? defaultInvoiceNumber,
   );
   const [currency, setCurrency] = useState<CurrencyCode>(
-    initialInvoice?.currency ?? 'NGN',
+    initialInvoice?.currency ?? aiDraft?.currency ?? 'NGN',
   );
-  const [issueDate, setIssueDate] = useState(initialInvoice?.issueDate ?? todayISO());
-  const [dueDate, setDueDate] = useState(initialInvoice?.dueDate ?? plusDaysISO(14));
+  const [issueDate, setIssueDate] = useState(
+    initialInvoice?.issueDate ?? aiDraft?.issueDate ?? todayISO(),
+  );
+  const [dueDate, setDueDate] = useState(
+    initialInvoice?.dueDate ?? aiDraft?.dueDate ?? plusDaysISO(14),
+  );
 
   const [businessName, setBusinessName] = useState(
-    initialInvoice?.businessName ?? businessProfile?.businessName ?? '',
+    initialInvoice?.businessName ?? aiDraft?.businessName ?? businessProfile?.businessName ?? '',
   );
   const [businessEmail, setBusinessEmail] = useState(
-    initialInvoice?.businessEmail ?? businessProfile?.businessEmail ?? userEmail,
+    initialInvoice?.businessEmail ??
+      aiDraft?.businessEmail ??
+      businessProfile?.businessEmail ??
+      userEmail,
   );
   const [businessAddress, setBusinessAddress] = useState(
-    initialInvoice?.businessAddress ?? businessProfile?.businessAddress ?? '',
+    initialInvoice?.businessAddress ??
+      aiDraft?.businessAddress ??
+      businessProfile?.businessAddress ??
+      '',
   );
   const [businessLogoUrl, setBusinessLogoUrl] = useState(
-    initialInvoice?.businessLogoUrl ?? businessProfile?.logoUrl ?? '',
+    initialInvoice?.businessLogoUrl ?? aiDraft?.businessLogoUrl ?? businessProfile?.logoUrl ?? '',
   );
 
   const [clientName, setClientName] = useState(
-    initialInvoice?.clientName ?? preselectedClient?.name ?? '',
+    initialInvoice?.clientName ?? aiDraft?.clientName ?? preselectedClient?.name ?? '',
   );
   const [clientEmail, setClientEmail] = useState(
-    initialInvoice?.clientEmail ?? preselectedClient?.email ?? '',
+    initialInvoice?.clientEmail ?? aiDraft?.clientEmail ?? preselectedClient?.email ?? '',
   );
   const [clientPhone, setClientPhone] = useState(
-    initialInvoice?.clientPhone ?? preselectedClient?.phone ?? '',
+    initialInvoice?.clientPhone ?? aiDraft?.clientPhone ?? preselectedClient?.phone ?? '',
   );
 
   const [lineItems, setLineItems] = useState<
@@ -94,20 +108,28 @@ export function InvoiceBuilder({
           quantity: li.quantity,
           unitPrice: li.unitPrice,
         }))
-      : [{ name: 'Consulting & Development Services', quantity: 1, unitPrice: 150000 }],
+      : aiDraft?.lineItems.length
+        ? aiDraft.lineItems.map((li) => ({
+            name: li.name,
+            quantity: li.quantity,
+            unitPrice: li.unitPrice,
+          }))
+        : [{ name: 'Consulting & Development Services', quantity: 1, unitPrice: 150000 }],
   );
 
   const [taxRatePercent, setTaxRatePercent] = useState<number>(
-    initialInvoice?.taxRatePercent ?? 7.5,
+    initialInvoice?.taxRatePercent ?? aiDraft?.taxRatePercent ?? 7.5,
   );
   const [discountType, setDiscountType] = useState<DiscountType>(
-    initialInvoice?.discountType ?? 'percent',
+    initialInvoice?.discountType ?? aiDraft?.discountType ?? 'percent',
   );
   const [discountValue, setDiscountValue] = useState<number>(
-    initialInvoice?.discountValue ?? 0,
+    initialInvoice?.discountValue ?? aiDraft?.discountValue ?? 0,
   );
   const [notes, setNotes] = useState<string>(
-    initialInvoice?.notes ?? 'Payment is due within 14 days of invoice issue.',
+    initialInvoice?.notes ??
+      aiDraft?.notes ??
+      'Payment is due within 14 days of invoice issue.',
   );
 
   const totals = calculateInvoiceTotals({
@@ -238,14 +260,27 @@ export function InvoiceBuilder({
     <div className="space-y-4">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Invoices</span>
-        </button>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Back to Invoices</span>
+          </button>
+
+          {!initialInvoice && onDraftWithNeon && (
+            <button
+              type="button"
+              onClick={onDraftWithNeon}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Draft with Neon</span>
+            </button>
+          )}
+        </div>
 
         {/* Mobile Edit / Preview Switch */}
         <div className="flex xl:hidden items-center gap-1 p-1 bg-slate-200/70 rounded-lg">

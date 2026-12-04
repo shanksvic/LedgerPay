@@ -105,6 +105,21 @@ export interface InvoiceDraftInput {
   }>;
 }
 
+export interface NeonChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  missingFields?: string[];
+  draft?: InvoiceDraftInput | null;
+}
+
+export interface NeonInvoiceResponse {
+  assistantMessage: string;
+  needsMoreInfo: boolean;
+  missingFields: string[];
+  invoiceDraft: InvoiceDraftInput | null;
+}
+
 export function toSubunits(majorAmount: number): number {
   if (!Number.isFinite(majorAmount) || majorAmount < 0) return 0;
   return Math.round(majorAmount * 100);

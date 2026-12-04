@@ -3,6 +3,7 @@ import type {
   ClientDTO,
   InvoiceDraftInput,
   InvoiceDTO,
+  NeonInvoiceResponse,
 } from '../types/invoice.ts';
 
 async function apiFetch<T>(
@@ -134,5 +135,19 @@ export async function simulatePublicPayment(publicId: string, reference: string)
       method: 'POST',
       body: JSON.stringify({ reference }),
     },
+  );
+}
+
+export async function askNeonInvoice(
+  token: string,
+  messages: Array<{ role: 'user' | 'assistant'; text: string }>,
+) {
+  return apiFetch<NeonInvoiceResponse>(
+    '/api/ai/neon-invoice',
+    {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    },
+    token,
   );
 }
