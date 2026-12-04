@@ -1,0 +1,6 @@
+{
+  "name": "LedgerPay",
+  "description": "Invoice generator and online client payment portal integrated with the Paystack Payment Request API.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,485 @@
+import {
+  FilePlus2,
+  FileText,
+  LogOut,
+  Menu,
+  Receipt,
+  Settings,
+  Users,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ClientsView } from './components/ClientsView.tsx';
+import { DashboardView } from './components/DashboardView.tsx';
+import { InvoiceBuilder } from './components/InvoiceBuilder.tsx';
+import { PublicInvoicePage } from './components/PublicInvoicePage.tsx';
+import { SettingsView } from './components/SettingsView.tsx';
+import { AuthProvider, useAuth } from './context/AuthContext.tsx';
+import {
+  deleteClient,
+  deleteInvoice,
+  fetchClients,
+  fetchConfigStatus,
+  fetchInvoices,
+  fetchWorkspaceMe,
+  finalizeInvoice,
+  saveBusinessProfile,
+  saveInvoice,
+} from './lib/api.ts';
+import type {
+  BusinessProfileDTO,
+  ClientDTO,
+  InvoiceDraftInput,
+  InvoiceDTO,
+} from './types/invoice.ts';
+
+type WorkspaceTab = 'invoices' | 'builder' | 'clients' | 'settings';
+
+function parsePublicInvoiceId(pathname: string): string | null {
+  const match = pathname.match(/^\/invoice\/([^/?#]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function WorkspaceShell() {
+  const { user, loading: authLoading, authError, signInWithGoogle, logout, getIdToken } =
+    useAuth();
+
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('invoices');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
+  const [clients, setClients] = useState<ClientDTO[]>([]);
+  const [businessProfile, setBusinessProfile] = useState<BusinessProfileDTO | null>(null);
+  const [nextInvoiceNumber, setNextInvoiceNumber] = useState('INV-2026-001');
+  const [paystackConfigured, setPaystackConfigured] = useState(false);
+
+  const [loadingData, setLoadingData] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<InvoiceDTO | null>(null);
+  const [preselectedClient, setPreselectedClient] = useState<ClientDTO | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 4000);
+  }, []);
+
+  const navigate = useCallback((to: string) => {
+    window.history.pushState({}, '', to);
+    setPathname(to);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const publicInvoiceId = parsePublicInvoiceId(pathname);
+
+  const loadWorkspaceData = useCallback(async () => {
+    if (!user) return;
+    setLoadingData(true);
+    try {
+      const token = await getIdToken();
+      const [me, invRes, clientRes, cfg] = await Promise.all([
+        fetchWorkspaceMe(token),
+        fetchInvoices(token),
+        fetchClients(token),
+        fetchConfigStatus(),
+      ]);
+      setBusinessProfile(me.businessProfile);
+      setNextInvoiceNumber(invRes.nextInvoiceNumber || me.nextInvoiceNumber);
+      setInvoices(invRes.invoices);
+      setClients(clientRes.clients);
+      setPaystackConfigured(cfg.paystackConfigured);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to load workspace data.');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [user, getIdToken, notify]);
+
+  useEffect(() => {
+    if (user && !publicInvoiceId) {
+      loadWorkspaceData();
+    }
+  }, [user, publicInvoiceId, loadWorkspaceData]);
+
+  // Public Client Invoice View (/invoice/:id) — accessible without signing in
+  if (publicInvoiceId) {
+    return (
+      <PublicInvoicePage
+        publicId={publicInvoiceId}
+        showBackToDashboard={Boolean(user)}
+        onBackToDashboard={() => {
+          navigate('/');
+          if (user) loadWorkspaceData();
+        }}
+      />
+    );
+  }
+
+  // Auth Loading State
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-xs font-medium text-slate-500">Loading LedgerPay...</div>
+      </div>
+    );
+  }
+
+  // Sign-In Landing View
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-6">
+        <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-2">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-md bg-emerald-600 text-white flex items-center justify-center">
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900">
+              LedgerPay
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={signInWithGoogle}
+            className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Sign in with Google
+          </button>
+        </header>
+
+        <main className="max-w-2xl w-full mx-auto my-auto py-12">
+          <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-10 space-y-6">
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-emerald-700">
+                Paystack Invoice &amp; Payment Request Workspace
+              </p>
+              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 [text-wrap:balance]">
+                Create itemized invoices and get paid online via Paystack.
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
+                Draft multi-currency invoices in NGN, GHS, KES, ZAR, or USD with a real-time
+                split-screen preview, generate hosted Paystack payment links, export vector PDFs,
+                and reconcile paid invoices automatically via verified webhooks.
+              </p>
+            </div>
+
+            {authError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700">
+                {authError}
+              </div>
+            )}
+
+            <div className="pt-2 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                className="inline-flex items-center gap-2.5 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors cursor-pointer"
+              >
+                <span>Continue with Google</span>
+              </button>
+              <span className="text-xs text-slate-500">
+                Backed by Cloud SQL PostgreSQL · Client links need no login
+              </span>
+            </div>
+          </div>
+        </main>
+
+        <footer className="max-w-5xl w-full mx-auto py-4 text-xs text-slate-400">
+          LedgerPay · Paystack Payment Request Integration
+        </footer>
+      </div>
+    );
+  }
+
+  const handleSaveInvoice = async (draft: InvoiceDraftInput) => {
+    const token = await getIdToken();
+    const res = await saveInvoice(token, draft);
+    setNextInvoiceNumber(res.nextInvoiceNumber);
+    await loadWorkspaceData();
+    return res.invoice;
+  };
+
+  const handleFinalizeInvoice = async (invoiceId: number) => {
+    const token = await getIdToken();
+    await finalizeInvoice(token, invoiceId);
+    await loadWorkspaceData();
+  };
+
+  const handleDeleteInvoice = async (invoiceId: number) => {
+    const token = await getIdToken();
+    const res = await deleteInvoice(token, invoiceId);
+    setNextInvoiceNumber(res.nextInvoiceNumber);
+    await loadWorkspaceData();
+  };
+
+  const handleDeleteClient = async (clientId: number) => {
+    const token = await getIdToken();
+    await deleteClient(token, clientId);
+    await loadWorkspaceData();
+  };
+
+  const handleSaveProfile = async (profile: BusinessProfileDTO) => {
+    const token = await getIdToken();
+    const res = await saveBusinessProfile(token, profile);
+    setBusinessProfile(res.businessProfile);
+  };
+
+  const openNewInvoice = (client: ClientDTO | null = null) => {
+    setEditingInvoice(null);
+    setPreselectedClient(client);
+    setActiveTab('builder');
+    setMobileMenuOpen(false);
+  };
+
+  const navItems: Array<{ id: WorkspaceTab; label: string; icon: typeof FileText }> = [
+    { id: 'invoices', label: 'Invoices', icon: FileText },
+    { id: 'builder', label: 'Create Invoice', icon: FilePlus2 },
+    { id: 'clients', label: 'Clients', icon: Users },
+    { id: 'settings', label: 'Settings & Webhooks', icon: Settings },
+  ];
+
+  const breadcrumbLabel: Record<WorkspaceTab, string> = {
+    invoices: 'Invoices',
+    builder: editingInvoice ? `Edit ${editingInvoice.invoiceNumber}` : 'New Invoice',
+    clients: 'Clients',
+    settings: 'Settings & Webhooks',
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 bg-white border-r border-slate-200">
+        <div className="h-14 px-5 border-b border-slate-200 flex items-center gap-2.5">
+          <div className="h-7 w-7 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            LedgerPay
+          </span>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (item.id === 'builder' && activeTab !== 'builder') {
+                    openNewInvoice(null);
+                  } else {
+                    setActiveTab(item.id);
+                  }
+                }}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-slate-100 text-slate-900'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-200 space-y-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-900 truncate">
+              {user.displayName || 'Merchant Account'}
+            </p>
+            <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/40"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-64 bg-white h-full border-r border-slate-200 flex flex-col">
+            <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between">
+              <span className="font-display text-base font-bold text-slate-900">LedgerPay</span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <nav className="flex-1 p-3 space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.id === 'builder') {
+                        openNewInvoice(null);
+                      } else {
+                        setActiveTab(item.id);
+                        setMobileMenuOpen(false);
+                      }
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md ${
+                      active ? 'bg-slate-100 text-slate-900' : 'text-slate-600'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="p-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={logout}
+                className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-md"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Viewport */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar Contract: Breadcrumb Left — Primary Action Right */}
+        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-md cursor-pointer"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-slate-400 hidden sm:inline">Workspace</span>
+              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+                /
+              </span>
+              <span className="font-semibold text-slate-900 truncate">
+                {breadcrumbLabel[activeTab]}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {activeTab !== 'builder' && (
+              <button
+                type="button"
+                onClick={() => openNewInvoice(null)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>New Invoice</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+          {activeTab === 'invoices' && (
+            <DashboardView
+              invoices={invoices}
+              loading={loadingData}
+              onCreateNew={() => openNewInvoice(null)}
+              onEditInvoice={(inv) => {
+                setEditingInvoice(inv);
+                setPreselectedClient(null);
+                setActiveTab('builder');
+              }}
+              onOpenPublicLink={(pubId) => navigate(`/invoice/${pubId}`)}
+              onFinalizeInvoice={handleFinalizeInvoice}
+              onDeleteInvoice={handleDeleteInvoice}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'builder' && (
+            <InvoiceBuilder
+              key={editingInvoice?.id ?? preselectedClient?.id ?? 'new'}
+              initialInvoice={editingInvoice}
+              defaultInvoiceNumber={nextInvoiceNumber}
+              businessProfile={businessProfile}
+              clients={clients}
+              preselectedClient={preselectedClient}
+              userEmail={user.email || ''}
+              onCancel={() => {
+                setEditingInvoice(null);
+                setPreselectedClient(null);
+                setActiveTab('invoices');
+              }}
+              onSubmit={handleSaveInvoice}
+              onOpenPublicLink={(pubId) => navigate(`/invoice/${pubId}`)}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'clients' && (
+            <ClientsView
+              clients={clients}
+              invoices={invoices}
+              onCreateInvoiceForClient={(c) => openNewInvoice(c)}
+              onDeleteClient={handleDeleteClient}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              businessProfile={businessProfile}
+              userEmail={user.email || ''}
+              paystackConfigured={paystackConfigured}
+              onSaveProfile={handleSaveProfile}
+              onNotify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Non-intrusive Toast Banner */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-md shadow-lg">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <WorkspaceShell />
+    </AuthProvider>
+  );
+}
