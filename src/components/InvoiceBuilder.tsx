@@ -24,6 +24,7 @@ interface InvoiceBuilderProps {
   onSubmit: (draft: InvoiceDraftInput) => Promise<InvoiceDTO>;
   onOpenPublicLink: (publicId: string) => void;
   onNotify: (message: string) => void;
+  onError: (message: string, title?: string) => void;
 }
 
 function todayISO(): string {
@@ -47,10 +48,10 @@ export function InvoiceBuilder({
   onSubmit,
   onOpenPublicLink,
   onNotify,
+  onError,
 }: InvoiceBuilderProps) {
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
   const [submitting, setSubmitting] = useState<'Draft' | 'Pending' | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [invoiceNumber, setInvoiceNumber] = useState(
     initialInvoice?.invoiceNumber ?? defaultInvoiceNumber,
@@ -170,21 +171,23 @@ export function InvoiceBuilder({
   };
 
   const handleSave = async (targetStatus: 'Draft' | 'Pending') => {
-    setErrorMsg(null);
     if (!businessName.trim() || !businessEmail.trim()) {
-      setErrorMsg('Please enter your business name and email.');
+      onError('Please enter your business name and email.', 'Missing Business Details');
       return;
     }
     if (!clientName.trim() || !clientEmail.trim()) {
-      setErrorMsg('Please enter the client name and email.');
+      onError('Please enter the client name and email.', 'Missing Client Details');
       return;
     }
     if (lineItems.every((li) => !li.name.trim())) {
-      setErrorMsg('Please add at least one line item with a description.');
+      onError('Please add at least one line item with a description.', 'Missing Line Items');
       return;
     }
     if (targetStatus === 'Pending' && totals.totalSubunit <= 0) {
-      setErrorMsg('Total due must be greater than zero to generate a Paystack link.');
+      onError(
+        'Total due must be greater than zero to generate a Paystack link.',
+        'Invalid Invoice Total',
+      );
       return;
     }
 
@@ -225,7 +228,7 @@ export function InvoiceBuilder({
         onCancel();
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save invoice.');
+      onError(err instanceof Error ? err.message : 'Failed to save invoice.', 'Save Failed');
     } finally {
       setSubmitting(null);
     }
@@ -277,11 +280,6 @@ export function InvoiceBuilder({
             mobilePane === 'preview' ? 'hidden xl:block' : 'block'
           }`}
         >
-          {errorMsg && (
-            <div className="p-4 bg-red-50 text-red-700 text-xs font-medium">
-              {errorMsg}
-            </div>
-          )}
 
           {/* Section 1: Invoice Metadata */}
           <div className="p-5 sm:p-6 space-y-4">

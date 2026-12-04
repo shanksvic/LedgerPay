@@ -24,6 +24,7 @@ interface DashboardViewProps {
   onFinalizeInvoice: (invoiceId: number) => Promise<void>;
   onDeleteInvoice: (invoiceId: number) => Promise<void>;
   onNotify: (message: string) => void;
+  onError: (message: string, title?: string) => void;
 }
 
 export function DashboardView({
@@ -35,6 +36,7 @@ export function DashboardView({
   onFinalizeInvoice,
   onDeleteInvoice,
   onNotify,
+  onError,
 }: DashboardViewProps) {
   const [filter, setFilter] = useState<FilterTab>('All');
   const [search, setSearch] = useState('');
@@ -106,7 +108,10 @@ export function DashboardView({
       await onFinalizeInvoice(inv.id);
       onNotify(`Paystack Payment Request synced for ${inv.invoiceNumber}`);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to sync Paystack request');
+      onError(
+        err instanceof Error ? err.message : 'Failed to sync Paystack request',
+        'Paystack Sync Failed',
+      );
     } finally {
       setBusyId(null);
     }
@@ -119,7 +124,10 @@ export function DashboardView({
       setConfirmDeleteId(null);
       onNotify(`Deleted ${inv.invoiceNumber}`);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to delete invoice');
+      onError(
+        err instanceof Error ? err.message : 'Failed to delete invoice',
+        'Delete Failed',
+      );
     } finally {
       setBusyId(null);
     }

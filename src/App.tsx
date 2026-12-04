@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { ClientsView } from './components/ClientsView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
+import { ErrorPopup } from './components/ErrorPopup.tsx';
 import { InvoiceBuilder } from './components/InvoiceBuilder.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { PublicInvoicePage } from './components/PublicInvoicePage.tsx';
@@ -59,12 +60,33 @@ function WorkspaceShell() {
   const [editingInvoice, setEditingInvoice] = useState<InvoiceDTO | null>(null);
   const [preselectedClient, setPreselectedClient] = useState<ClientDTO | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [errorPopup, setErrorPopup] = useState<{ title: string; message: string } | null>(
+    null,
+  );
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
     }, 4000);
+  }, []);
+
+  const showError = useCallback((message: string, title = 'Something went wrong') => {
+    setErrorPopup({ title, message });
+  }, []);
+
+  useEffect(() => {
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const msg =
+        event.reason instanceof Error
+          ? event.reason.message
+          : typeof event.reason === 'string'
+            ? event.reason
+            : 'An unexpected error occurred.';
+      setErrorPopup({ title: 'Unexpected Error', message: msg });
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => window.removeEventListener('unhandledrejection', onUnhandledRejection);
   }, []);
 
   const navigate = useCallback((to: string) => {
@@ -97,11 +119,14 @@ function WorkspaceShell() {
       setClients(clientRes.clients);
       setPaystackConfigured(cfg.paystackConfigured);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to load workspace data.');
+      showError(
+        err instanceof Error ? err.message : 'Failed to load workspace data.',
+        'Workspace Load Error',
+      );
     } finally {
       setLoadingData(false);
     }
-  }, [user, getIdToken, notify]);
+  }, [user, getIdToken, showError]);
 
   useEffect(() => {
     if (user && !publicInvoiceId) {
@@ -361,6 +386,7 @@ function WorkspaceShell() {
               onFinalizeInvoice={handleFinalizeInvoice}
               onDeleteInvoice={handleDeleteInvoice}
               onNotify={notify}
+              onError={showError}
             />
           )}
 
@@ -381,6 +407,7 @@ function WorkspaceShell() {
               onSubmit={handleSaveInvoice}
               onOpenPublicLink={(pubId) => navigate(`/invoice/${pubId}`)}
               onNotify={notify}
+              onError={showError}
             />
           )}
 
@@ -391,6 +418,7 @@ function WorkspaceShell() {
               onCreateInvoiceForClient={(c) => openNewInvoice(c)}
               onDeleteClient={handleDeleteClient}
               onNotify={notify}
+              onError={showError}
             />
           )}
 
@@ -401,6 +429,7 @@ function WorkspaceShell() {
               paystackConfigured={paystackConfigured}
               onSaveProfile={handleSaveProfile}
               onNotify={notify}
+              onError={showError}
             />
           )}
         </main>
@@ -412,6 +441,14 @@ function WorkspaceShell() {
           {toast}
         </div>
       )}
+
+      {/* Custom Error Popup */}
+      <ErrorPopup
+        open={Boolean(errorPopup)}
+        title={errorPopup?.title}
+        message={errorPopup?.message ?? null}
+        onClose={() => setErrorPopup(null)}
+      />
     </div>
   );
 }

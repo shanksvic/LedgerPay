@@ -1,5 +1,6 @@
-import { ArrowRight, CheckCircle2, FileText, Lock, Receipt, Terminal } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, CheckCircle2, Lock, Receipt } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ErrorPopup } from './ErrorPopup.tsx';
 
 interface LandingPageProps {
   onSignIn: () => Promise<void>;
@@ -28,54 +29,65 @@ const USE_CASES: Record<
     description:
       'Draft milestone invoices in a split-screen editor with your uploaded brand logo, tax rates, and discounts, while watching the A4 client sheet update on every keystroke.',
     highlights: [
-      'Auto-incrementing invoice numbers (INV-2026-001)',
-      'Saved client directory with cached Paystack customer codes',
+      'Auto-incrementing invoice numbers for every billing year',
+      'Saved client directory with synced Paystack customer profiles',
       'Instant vector PDF downloads for client procurement teams',
     ],
     previewTitle: 'Q4 Brand Architecture & Web Build',
     previewAmount: '₦1,450,000.00',
-    previewCode: 'PRQ_8f2k91mx0p',
+    previewCode: 'INV-2026-014',
   },
   retainers: {
     index: '02.',
     label: 'Cross-Border Consultants',
     title: 'Multi-Currency Billing',
     description:
-      'Switch effortlessly between NGN, GHS, KES, ZAR, and USD. Every line item, discount, and tax percentage is calculated in exact smallest currency subunits before syncing to Paystack.',
+      'Switch effortlessly between NGN, GHS, KES, ZAR, and USD. Every line item, discount, and tax percentage is calculated accurately before syncing to Paystack.',
     highlights: [
-      'Deterministic subunit math prevents rounding drift',
+      'Deterministic currency math prevents rounding drift',
       'Percentage or fixed-amount discounts reflected cleanly',
-      'Automatic Overdue status detection past the due date',
+      'Automatic overdue status tracking past the due date',
     ],
     previewTitle: 'Monthly Product Advisory Retainer',
     previewAmount: '$3,200.00',
-    previewCode: 'PRQ_4a9z71qt2w',
+    previewCode: 'INV-2026-015',
   },
   portal: {
     index: '03.',
     label: 'Public Client Portal',
     title: 'Frictionless Online Settlement',
     description:
-      'Share a direct /invoice/:id link where clients inspect itemized charges, export a PDF receipt, and pay with Paystack without creating an account.',
+      'Share a direct client invoice link where customers inspect itemized charges, export a PDF receipt, and pay with Paystack without creating an account.',
     highlights: [
       'Zero-login public invoice view on desktop and mobile',
-      'Live Paystack checkout plus Built-in Test Mode simulator',
-      'Automatic Paid stamp & timestamp via HMAC-SHA512 webhook',
+      'Live Paystack checkout plus built-in test mode preview',
+      'Automatic Paid stamp & timestamp on payment confirmation',
     ],
     previewTitle: 'Invoice Paid · Verified Receipt',
     previewAmount: 'GH₵ 18,500.00',
-    previewCode: 'T98421057491',
+    previewCode: 'INV-2026-016',
   },
 };
 
 export function LandingPage({ onSignIn, authError }: LandingPageProps) {
   const [activeUseCase, setActiveUseCase] = useState<UseCaseKey>('agencies');
   const [signingIn, setSigningIn] = useState(false);
+  const [popupError, setPopupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (authError) {
+      setPopupError(authError);
+    }
+  }, [authError]);
 
   const handleLaunch = async () => {
     setSigningIn(true);
     try {
       await onSignIn();
+    } catch (err) {
+      setPopupError(
+        err instanceof Error ? err.message : 'Unable to complete Google Sign-In.',
+      );
     } finally {
       setSigningIn(false);
     }
@@ -128,10 +140,10 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
           </button>
           <button
             type="button"
-            onClick={() => scrollToSection('developers')}
+            onClick={() => scrollToSection('get-started')}
             className="hover:text-[#171726] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Developers
+            Security
           </button>
         </nav>
 
@@ -158,14 +170,9 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
               Where Invoices Settle
             </h1>
             <p className="mt-4 text-sm sm:text-base text-slate-700 leading-relaxed max-w-lg mx-auto">
-              A structured invoicing workspace integrated with the Paystack Payment Request API for
-              instant client links, PDF receipts, and automatic webhook reconciliation.
+              A structured invoicing workspace integrated with the Paystack Payment Request platform
+              for instant client links, PDF receipts, and automatic payment confirmation.
             </p>
-            {authError && (
-              <p className="mt-3 text-xs font-medium text-red-700 bg-red-50/90 border border-red-200 rounded-md px-3 py-1.5 inline-block">
-                {authError}
-              </p>
-            )}
             <div className="mt-7">
               <button
                 type="button"
@@ -209,13 +216,19 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                 </linearGradient>
               </defs>
 
-              {/* Soft horizon haze */}
               <ellipse cx="600" cy="250" rx="540" ry="120" fill="#B8C2F5" fillOpacity="0.35" />
 
-              {/* Left Sculpted Currency Medallion (NGN) */}
               <g transform="translate(215, 75)">
                 <circle cx="95" cy="95" r="92" fill="#2A2759" />
-                <circle cx="88" cy="92" r="90" fill="url(#coinLeft)" stroke="#F3F5FF" strokeWidth="1.5" strokeOpacity="0.65" />
+                <circle
+                  cx="88"
+                  cy="92"
+                  r="90"
+                  fill="url(#coinLeft)"
+                  stroke="#F3F5FF"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.65"
+                />
                 <circle cx="88" cy="92" r="74" stroke="#312D63" strokeOpacity="0.3" strokeWidth="1.5" />
                 <text
                   x="88"
@@ -231,10 +244,17 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                 </text>
               </g>
 
-              {/* Right Sculpted Currency Medallion (USD / Multi-Currency) */}
               <g transform="translate(805, 62)">
                 <circle cx="105" cy="105" r="102" fill="#201D47" />
-                <circle cx="96" cy="102" r="99" fill="url(#coinRight)" stroke="#FFFFFF" strokeWidth="1.5" strokeOpacity="0.7" />
+                <circle
+                  cx="96"
+                  cy="102"
+                  r="99"
+                  fill="url(#coinRight)"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.7"
+                />
                 <circle cx="96" cy="102" r="82" stroke="#2D295E" strokeOpacity="0.28" strokeWidth="1.5" />
                 <text
                   x="96"
@@ -250,7 +270,6 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                 </text>
               </g>
 
-              {/* Layered Ledger Horizon Ridges */}
               <path
                 d="M0 235 C 180 155, 340 165, 510 235 C 680 300, 860 155, 1200 225 L 1200 340 L 0 340 Z"
                 fill="url(#ridgeBack)"
@@ -280,7 +299,7 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                   </p>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 mt-0.5">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    <span>Paid via Webhook</span>
+                    <span>Paid &amp; Verified</span>
                   </span>
                 </div>
               </div>
@@ -310,28 +329,27 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
 
           <div className="lg:col-span-7">
             <p className="text-lg sm:text-[21px] leading-[1.55] text-slate-700 font-normal">
-              LedgerPay is an invoicing and online collection workspace built on the Paystack
-              Payment Request API—letting teams build itemized invoices with live previews, export
-              clean PDFs, and receive verified payouts through a single shareable link.
+              LedgerPay is an invoicing and online collection workspace built on Paystack Payment
+              Requests—letting teams build itemized invoices with live previews, export clean PDFs,
+              and receive verified payouts through a single shareable link.
             </p>
           </div>
         </section>
 
-        {/* Section 3: Asymmetric 3-Card Bento Grid (2-col light gradient + two 1-col deep midnight cards) */}
+        {/* Section 3: Asymmetric 3-Card Bento Grid */}
         <section id="capabilities" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Wide Feature Card (col-span-6) */}
+          {/* Wide Feature Card */}
           <div className="lg:col-span-6 rounded-2xl bg-gradient-to-br from-[#DEE4FF] via-[#CBD3FA] to-[#B7C1F6] p-7 sm:p-8 flex flex-col justify-between min-h-[270px] relative overflow-hidden border border-indigo-200/70">
             <div className="relative z-10 max-w-sm">
               <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#171726]">
                 Payment links that convert
               </h3>
               <p className="mt-4 text-sm text-slate-700 leading-relaxed">
-                Every finalized invoice creates or matches a Paystack Customer and generates a hosted
-                payment request URL—or runs cleanly in Built-in Test Mode before live keys are set.
+                Every finalized invoice registers your client with Paystack and generates a hosted
+                payment request link—or runs cleanly in built-in test mode before live keys are set.
               </p>
             </div>
 
-            {/* Tailored Architectural Coin + Sheet Visual on Bottom-Right */}
             <svg
               viewBox="0 0 220 180"
               fill="none"
@@ -378,44 +396,43 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
             </svg>
           </div>
 
-          {/* Dark Card 1 (col-span-3) */}
+          {/* Dark Card 1 */}
           <div className="lg:col-span-3 rounded-2xl bg-[#1E1C36] text-white p-7 flex flex-col justify-between min-h-[270px]">
             <h3 className="font-display text-xl font-semibold tracking-tight leading-snug">
               Five currencies,
               <br />
-              exact subunit math
+              exact totals
             </h3>
             <p className="mt-6 text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Bill in NGN, GHS, KES, ZAR, or USD. Line items, tax rates, and discounts convert
-              accurately into kobo, pesewas, or cents.
+              Bill in NGN, GHS, KES, ZAR, or USD. Line items, tax rates, and discounts calculate
+              accurately down to the smallest currency unit.
             </p>
           </div>
 
-          {/* Dark Card 2 (col-span-3) */}
+          {/* Dark Card 2 */}
           <div className="lg:col-span-3 rounded-2xl bg-[#1E1C36] text-white p-7 flex flex-col justify-between min-h-[270px]">
             <h3 className="font-display text-xl font-semibold tracking-tight leading-snug">
               100% verified
               <br />
-              webhook sync
+              settlements
             </h3>
             <p className="mt-6 text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Incoming Paystack events are checked with timing-safe HMAC-SHA512 signatures before
-              stamping invoices as Paid.
+              Every payment notification is cryptographically verified before stamping your invoice
+              as Paid with an instant receipt.
             </p>
           </div>
         </section>
 
-        {/* Section 4: Infrastructure & Payment Rails Strip */}
+        {/* Section 4: Payment Rails & Supported Currencies Strip */}
         <section className="py-4 border-y border-slate-200/80 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <p className="text-xs text-slate-500 max-w-[200px] leading-relaxed">
-            Built on verified payment rails and managed cloud persistence.
+          <p className="text-xs text-slate-500 max-w-[220px] leading-relaxed">
+            Built for dependable client billing and automated settlement tracking.
           </p>
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3 text-xs sm:text-sm font-semibold text-slate-400 tracking-tight">
-            <span>Paystack REST v1</span>
-            <span>Cloud SQL PostgreSQL</span>
-            <span>Drizzle ORM</span>
-            <span>Firebase Auth</span>
-            <span>jsPDF Vector</span>
+            <span>Paystack Checkout</span>
+            <span>Cloud Persistence</span>
+            <span>Vector PDF Export</span>
+            <span>Signed Receipts</span>
             <span className="font-mono text-xs">NGN · GHS · KES · ZAR · USD</span>
           </div>
         </section>
@@ -502,7 +519,6 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
               </div>
             </div>
 
-            {/* Bottom Architectural Vault & Mini Ledger Vignette (Echoes temple column illustration in reference) */}
             <div className="relative bg-gradient-to-t from-[#E2E7FD] via-[#F3F5FE] to-white pt-6 px-7 sm:px-9 pb-0 overflow-hidden border-t border-slate-100">
               <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
                 <div className="bg-white border border-slate-200 rounded-t-xl p-4 sm:p-5 w-full sm:w-72 shadow-xs">
@@ -521,7 +537,6 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
                   </div>
                 </div>
 
-                {/* Minimalist Classical Fintech Treasury Illustration */}
                 <svg
                   viewBox="0 0 240 150"
                   fill="none"
@@ -550,57 +565,34 @@ export function LandingPage({ onSignIn, authError }: LandingPageProps) {
           </div>
         </section>
 
-        {/* Section 6: Developer & Webhook Architecture Strip */}
+        {/* Section 6: Clean Conversion & Security Section (Zero Code Blocks) */}
         <section
-          id="developers"
-          className="rounded-3xl bg-[#171726] text-white p-8 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+          id="get-started"
+          className="rounded-3xl bg-[#171726] text-white p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8"
         >
-          <div className="lg:col-span-6 space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-mono text-indigo-300">
-              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Paystack REST v1 &amp; Webhook Pipeline</span>
+          <div className="space-y-3 max-w-xl">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-indigo-300">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Verified Payment Security</span>
             </div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight [text-wrap:balance]">
-              Built for secure end-to-end payment reconciliation.
+              Ready to streamline how your clients view and pay invoices?
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed max-w-lg">
-              Secret keys never leave the Express backend. Every invoice finalization creates a
-              Paystack Payment Request in subunits, and incoming webhooks verify raw request
-              signatures before marking records Paid in Cloud SQL PostgreSQL.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              All payment keys remain protected on the server, every account is secured with Google
+              Sign-In, and every settlement is verified before your invoice updates to Paid.
             </p>
-            <div className="pt-2 flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={handleLaunch}
-                className="px-6 py-2.5 text-xs font-semibold text-[#171726] bg-white hover:bg-indigo-50 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Create Your First Invoice
-              </button>
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>HMAC-SHA512 verified</span>
-              </span>
-            </div>
           </div>
 
-          <div className="lg:col-span-6 bg-[#10101B] border border-slate-800 rounded-2xl p-5 font-mono text-xs text-slate-300 space-y-3 overflow-x-auto">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 border-b border-slate-800 pb-2.5">
-              <span>POST /api/webhooks/paystack</span>
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <FileText className="h-3 w-3" aria-hidden="true" />
-                <span>paymentrequest.success</span>
-              </span>
-            </div>
-            <pre className="leading-relaxed text-[11px] sm:text-xs text-indigo-200/90">
-{`const hash = crypto
-  .createHmac('sha512', PAYSTACK_SECRET_KEY)
-  .update(rawBodyBuffer)
-  .digest('hex');
-
-if (timingSafeEqual(hash, req.headers['x-paystack-signature'])) {
-  await markInvoicePaidByReference({ requestCode, paidAt });
-}`}
-            </pre>
+          <div className="shrink-0">
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={handleLaunch}
+              className="px-7 py-3 text-xs sm:text-sm font-semibold text-[#171726] bg-white hover:bg-indigo-50 rounded-full transition-colors disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {signingIn ? 'Connecting...' : 'Create Your First Invoice'}
+            </button>
           </div>
         </section>
       </main>
@@ -645,6 +637,13 @@ if (timingSafeEqual(hash, req.headers['x-paystack-signature'])) {
           <p>Paystack Payment Request Invoicing</p>
         </div>
       </footer>
+
+      <ErrorPopup
+        open={Boolean(popupError)}
+        title="Sign-In Error"
+        message={popupError}
+        onClose={() => setPopupError(null)}
+      />
     </div>
   );
 }

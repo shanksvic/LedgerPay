@@ -1,4 +1,4 @@
-import { Check, Copy, Save, Terminal, Upload } from 'lucide-react';
+import { Check, Copy, Save, ShieldCheck, Upload } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { BusinessProfileDTO } from '../types/invoice.ts';
 
@@ -8,6 +8,7 @@ interface SettingsViewProps {
   paystackConfigured: boolean;
   onSaveProfile: (profile: BusinessProfileDTO) => Promise<void>;
   onNotify: (msg: string) => void;
+  onError: (msg: string, title?: string) => void;
 }
 
 export function SettingsView({
@@ -16,6 +17,7 @@ export function SettingsView({
   paystackConfigured,
   onSaveProfile,
   onNotify,
+  onError,
 }: SettingsViewProps) {
   const [businessName, setBusinessName] = useState(businessProfile?.businessName ?? '');
   const [businessEmail, setBusinessEmail] = useState(
@@ -48,6 +50,9 @@ export function SettingsView({
           setLogoUrl(canvas.toDataURL('image/png'));
         }
       };
+      img.onerror = () => {
+        onError('The selected file could not be loaded as an image.', 'Logo Upload Error');
+      };
       if (typeof reader.result === 'string') {
         img.src = reader.result;
       }
@@ -67,7 +72,10 @@ export function SettingsView({
       });
       onNotify('Business profile saved.');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to save profile.');
+      onError(
+        err instanceof Error ? err.message : 'Failed to save business profile.',
+        'Profile Error',
+      );
     } finally {
       setSaving(false);
     }
@@ -187,17 +195,17 @@ export function SettingsView({
         </div>
       </form>
 
-      {/* Paystack Webhook & Local Testing Guide */}
+      {/* Paystack Connection & Webhook Summary (Zero Code Blocks) */}
       <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
         <div className="p-5 sm:p-6 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Paystack API &amp; Webhook Setup
+              Paystack Payment Setup
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               {paystackConfigured
-                ? 'Live Paystack secret key detected on server. Payment Requests sync directly to Paystack.'
-                : 'Running in Built-in Test Mode until PAYSTACK_SECRET_KEY is configured in environment secrets.'}
+                ? 'Live Paystack credentials are active. Invoices sync directly to your Paystack account.'
+                : 'Built-in Test Mode is active until your Paystack secret key is configured.'}
             </p>
           </div>
           <span
@@ -213,17 +221,16 @@ export function SettingsView({
 
         <div className="p-5 sm:p-6 space-y-5 text-xs text-slate-600">
           <div>
-            <p className="font-semibold text-slate-900 mb-1.5">1. Webhook Endpoint URL</p>
-            <p className="mb-2">
-              Register this endpoint in your Paystack Dashboard under{' '}
-              <span className="font-medium text-slate-800">Settings → API Keys &amp; Webhooks</span>.
-              It verifies <code className="font-mono text-slate-800">x-paystack-signature</code> via
-              HMAC-SHA512 on raw request bodies.
+            <p className="font-semibold text-slate-900 mb-1.5">1. Webhook Notification URL</p>
+            <p className="mb-2 leading-relaxed">
+              Add this URL inside your Paystack Dashboard under{' '}
+              <span className="font-medium text-slate-800">Settings → API Keys &amp; Webhooks</span>{' '}
+              so paid invoices update automatically upon settlement.
             </p>
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
-              <code className="font-mono text-xs text-slate-800 truncate flex-1">
+              <span className="font-mono text-xs text-slate-800 truncate flex-1">
                 {webhookUrl}
-              </code>
+              </span>
               <button
                 type="button"
                 onClick={copyWebhook}
@@ -244,29 +251,22 @@ export function SettingsView({
             </div>
           </div>
 
-          <div>
-            <p className="font-semibold text-slate-900 mb-1.5 flex items-center gap-1.5">
-              <Terminal className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-              <span>2. Test Webhooks Locally (ngrok or Paystack CLI)</span>
+          <div className="space-y-1.5">
+            <p className="font-semibold text-slate-900 flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <span>2. How Settlement Verification Works</span>
             </p>
-            <pre className="bg-slate-900 text-slate-100 rounded-md p-3.5 font-mono text-[11px] leading-relaxed overflow-x-auto">
-{`# Option A: Forward local port 3000 with ngrok
-ngrok http 3000
-# Paste https://<your-id>.ngrok-free.app/api/webhooks/paystack in Paystack
-
-# Option B: Forward events with Paystack CLI
-paystack login
-paystack webhooks listen --forward-to http://localhost:3000/api/webhooks/paystack`}
-            </pre>
+            <p className="leading-relaxed">
+              Every incoming Paystack payment notification is checked against your server secret
+              signature before marking an invoice as Paid and recording its receipt reference.
+            </p>
           </div>
 
-          <div>
-            <p className="font-semibold text-slate-900 mb-1.5">3. Required Server Environment Secrets</p>
+          <div className="space-y-1.5">
+            <p className="font-semibold text-slate-900">3. Switching to Live Payments</p>
             <p className="leading-relaxed">
-              Add <code className="font-mono text-slate-800">PAYSTACK_SECRET_KEY</code> and{' '}
-              <code className="font-mono text-slate-800">PAYSTACK_PUBLIC_KEY</code> in AI Studio
-              Secrets (or <code className="font-mono text-slate-800">.env</code> locally). All
-              Paystack API calls and HMAC signature checks execute strictly on the server.
+              Add your Paystack secret and public keys in the project Secrets panel to switch from
+              Built-in Test Mode to live Paystack Payment Requests.
             </p>
           </div>
         </div>

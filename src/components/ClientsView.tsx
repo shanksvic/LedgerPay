@@ -8,6 +8,7 @@ interface ClientsViewProps {
   onCreateInvoiceForClient: (client: ClientDTO) => void;
   onDeleteClient: (clientId: number) => Promise<void>;
   onNotify: (msg: string) => void;
+  onError: (msg: string, title?: string) => void;
 }
 
 export function ClientsView({
@@ -16,6 +17,7 @@ export function ClientsView({
   onCreateInvoiceForClient,
   onDeleteClient,
   onNotify,
+  onError,
 }: ClientsViewProps) {
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -30,7 +32,10 @@ export function ClientsView({
       await onDeleteClient(client.id);
       onNotify(`Removed client ${client.name}`);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to delete client');
+      onError(
+        err instanceof Error ? err.message : 'Unable to delete client',
+        'Client Error',
+      );
     } finally {
       setBusyId(null);
     }

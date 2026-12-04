@@ -17,6 +17,7 @@ import {
 } from '../lib/api.ts';
 import { formatMoney, type InvoiceDTO } from '../types/invoice.ts';
 import { downloadInvoicePdf } from '../utils/pdf.ts';
+import { ErrorPopup } from './ErrorPopup.tsx';
 import { InvoiceSheet } from './InvoiceSheet.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
@@ -33,7 +34,8 @@ export function PublicInvoicePage({
 }: PublicInvoicePageProps) {
   const [invoice, setInvoice] = useState<InvoiceDTO | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [popupError, setPopupError] = useState<{ title: string; message: string } | null>(null);
   const [paying, setPaying] = useState(false);
   const [verifying, setVerifying] = useState(false);
 
@@ -43,12 +45,14 @@ export function PublicInvoicePage({
 
   const loadInvoice = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const data = await fetchPublicInvoice(publicId);
       setInvoice(data.invoice);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load invoice.');
+      const msg = err instanceof Error ? err.message : 'Unable to load invoice.';
+      setLoadError(msg);
+      setPopupError({ title: 'Invoice Unavailable', message: msg });
     } finally {
       setLoading(false);
     }
@@ -75,7 +79,10 @@ export function PublicInvoicePage({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Payment verification failed.');
+          setPopupError({
+            title: 'Payment Verification Failed',
+            message: err instanceof Error ? err.message : 'Payment verification failed.',
+          });
         }
       })
       .finally(() => {
@@ -89,7 +96,7 @@ export function PublicInvoicePage({
 
   const handlePayNow = async () => {
     if (!invoice) return;
-    setError(null);
+    setPopupError(null);
     setPaying(true);
     try {
       const res = await startPublicCheckout(invoice.publicId);
@@ -99,7 +106,10 @@ export function PublicInvoicePage({
       }
       setTestCheckoutRef(res.reference);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to initiate payment.');
+      setPopupError({
+        title: 'Checkout Error',
+        message: err instanceof Error ? err.message : 'Unable to initiate payment.',
+      });
     } finally {
       setPaying(false);
     }
@@ -108,13 +118,16 @@ export function PublicInvoicePage({
   const handleConfirmTestPayment = async () => {
     if (!invoice || !testCheckoutRef) return;
     setPaying(true);
-    setError(null);
+    setPopupError(null);
     try {
       const res = await simulatePublicPayment(invoice.publicId, testCheckoutRef);
       setInvoice(res.invoice);
       setTestCheckoutRef(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Test payment failed.');
+      setPopupError({
+        title: 'Payment Error',
+        message: err instanceof Error ? err.message : 'Test payment failed.',
+      });
     } finally {
       setPaying(false);
     }
@@ -132,12 +145,14 @@ export function PublicInvoicePage({
     );
   }
 
-  if (error && !invoice) {
+  if (loadError && !invoice) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-lg p-6 text-center space-y-3">
           <h1 className="text-base font-semibold text-slate-900">Invoice Unavailable</h1>
-          <p className="text-xs text-slate-500">{error}</p>
+          <p className="text-xs text-slate-500">
+            This invoice link may have expired or been removed.
+          </p>
           {showBackToDashboard && onBackToDashboard && (
             <button
               type="button"
@@ -149,6 +164,12 @@ export function PublicInvoicePage({
             </button>
           )}
         </div>
+        <ErrorPopup
+          open={Boolean(popupError)}
+          title={popupError?.title}
+          message={popupError?.message ?? null}
+          onClose={() => setPopupError(null)}
+        />
       </div>
     );
   }
@@ -220,12 +241,6 @@ export function PublicInvoicePage({
             )}
           </div>
         </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-xs font-medium">
-            {error}
-          </div>
-        )}
 
         {/* Branded Invoice Sheet */}
         <InvoiceSheet
@@ -330,9 +345,8 @@ export function PublicInvoicePage({
               </div>
 
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Confirming sends a signed <code className="font-mono">paymentrequest.success</code>{' '}
-                event through the server&apos;s HMAC-SHA512 webhook verifier and marks this invoice
-                Paid.
+                Confirming sends a verified payment confirmation event and marks this invoice Paid
+                with a receipt.
               </p>
 
               <button
@@ -342,13 +356,20 @@ export function PublicInvoicePage({
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {paying
-                  ? 'Processing Webhook...'
+                  ? 'Confirming Payment...'
                   : `Pay ${formatMoney(invoice.totalSubunit, invoice.currency)}`}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <ErrorPopup
+        open={Boolean(popupError)}
+        title={popupError?.title}
+        message={popupError?.message ?? null}
+        onClose={() => setPopupError(null)}
+      />
     </div>
   );
 }
