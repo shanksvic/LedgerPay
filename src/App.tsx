@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ClientsView } from './components/ClientsView.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { InvoiceBuilder } from './components/InvoiceBuilder.tsx';
+import { LandingPage } from './components/LandingPage.tsx';
 import { PublicInvoicePage } from './components/PublicInvoicePage.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
@@ -125,76 +126,15 @@ function WorkspaceShell() {
   // Auth Loading State
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#F7F7F5] flex items-center justify-center">
         <div className="text-xs font-medium text-slate-500">Loading LedgerPay...</div>
       </div>
     );
   }
 
-  // Sign-In Landing View
+  // Public Marketing Landing Page when Signed Out
   if (!user) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-6">
-        <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-2">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-md bg-emerald-600 text-white flex items-center justify-center">
-              <Receipt className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900">
-              LedgerPay
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Sign in with Google
-          </button>
-        </header>
-
-        <main className="max-w-2xl w-full mx-auto my-auto py-12">
-          <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-10 space-y-6">
-            <div className="space-y-3">
-              <p className="text-xs font-medium text-emerald-700">
-                Paystack Invoice &amp; Payment Request Workspace
-              </p>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 [text-wrap:balance]">
-                Create itemized invoices and get paid online via Paystack.
-              </h1>
-              <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
-                Draft multi-currency invoices in NGN, GHS, KES, ZAR, or USD with a real-time
-                split-screen preview, generate hosted Paystack payment links, export vector PDFs,
-                and reconcile paid invoices automatically via verified webhooks.
-              </p>
-            </div>
-
-            {authError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700">
-                {authError}
-              </div>
-            )}
-
-            <div className="pt-2 flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                className="inline-flex items-center gap-2.5 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors cursor-pointer"
-              >
-                <span>Continue with Google</span>
-              </button>
-              <span className="text-xs text-slate-500">
-                Backed by Cloud SQL PostgreSQL · Client links need no login
-              </span>
-            </div>
-          </div>
-        </main>
-
-        <footer className="max-w-5xl w-full mx-auto py-4 text-xs text-slate-400">
-          LedgerPay · Paystack Payment Request Integration
-        </footer>
-      </div>
-    );
+    return <LandingPage onSignIn={signInWithGoogle} authError={authError} />;
   }
 
   const handleSaveInvoice = async (draft: InvoiceDraftInput) => {

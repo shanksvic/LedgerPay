@@ -3,6 +3,7 @@
   "appId": "1:994952819563:web:981e6c02d7bc8851fc922e",
   "apiKey": "AIzaSyBI1Y-ofxtrq3raQO2spOsrdVxn7GLf2Ok",
   "authDomain": "strong-rune-q4cnq.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-ledgerpay-97b3daf3-cfeb-44ac-a414-595b8b18ae55",
   "storageBucket": "strong-rune-q4cnq.firebasestorage.app",
   "messagingSenderId": "994952819563",
   "measurementId": "",
